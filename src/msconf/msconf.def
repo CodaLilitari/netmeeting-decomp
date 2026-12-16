@@ -1,0 +1,11 @@
+LIBRARY msconf
+EXPORTS
+    DllCanUnloadNow         @1
+    DllGetClassObject       @2
+    DllRegisterServer       @3
+    DllUnregisterServer     @4
+    DllGetVersion           @6
+    NewMediaPhone           @82
+    CallToProtocolHandler   @83
+    OpenConfLink            @84
+    VerifyUserInfo          @85

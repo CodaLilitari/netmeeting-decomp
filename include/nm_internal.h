@@ -21,6 +21,11 @@ static constexpr uint32_t NM_OSI_UNSHARE_WIN  = 0x0501u; // OSI_UnshareWindow @ 
 // Window notification message posted to g_hwndNotify (WM_APP + 5)
 static constexpr uint32_t NM_OSI_WM_WINDOW_EVENT = 0x8005u;
 
+// NetMeeting X.509 certificate flags (verified in nmmkcert.dll @ 0x6C2013E2 / 0x6C201479)
+static constexpr uint32_t NM_CERT_USER_STORE     = 0x00000001u;
+static constexpr uint32_t NM_CERT_MACHINE_STORE  = 0x00000002u;
+static constexpr uint32_t NM_CERT_CLEANUP        = 0x00000004u;
+
 #pragma pack(push, 4)
 typedef struct OSI_ESCAPE_HEADER {
     uint32_t padding;     // +0x00: zeroed by OSI_FunctionRequest
@@ -58,8 +63,9 @@ inline int nm_osi_select_gdi_escape(uint32_t escapeFn) {
 #include <oleauto.h>
 
 // Internal COM interface implemented by conf.exe (CLSID_NmManager).
-// Slot 12 (vtable offset +0x30) is verified from cb32.exe and wb32.exe.
-// Slots 3..11 are reserved placeholders until conf.exe's vtable is fully mapped.
+// Verified slots:
+//   Slot 10 (+0x28): ShellCalltoProtocolHandler(BSTR bstrUrl, BOOL bStrict)  [msconf.dll @ 0x6A60290C]
+//   Slot 12 (+0x30): LaunchApplet(DWORD dwAppletId, BSTR bstrCmdLine)        [cb32.exe, wb32.exe]
 struct IInternalConfExe : public IUnknown {
     virtual HRESULT STDMETHODCALLTYPE ReservedSlot03() = 0; // +0x0C
     virtual HRESULT STDMETHODCALLTYPE ReservedSlot04() = 0; // +0x10
@@ -68,7 +74,7 @@ struct IInternalConfExe : public IUnknown {
     virtual HRESULT STDMETHODCALLTYPE ReservedSlot07() = 0; // +0x1C
     virtual HRESULT STDMETHODCALLTYPE ReservedSlot08() = 0; // +0x20
     virtual HRESULT STDMETHODCALLTYPE ReservedSlot09() = 0; // +0x24
-    virtual HRESULT STDMETHODCALLTYPE ReservedSlot10() = 0; // +0x28
+    virtual HRESULT STDMETHODCALLTYPE ShellCalltoProtocolHandler(BSTR bstrUrl, BOOL bStrict) = 0; // +0x28
     virtual HRESULT STDMETHODCALLTYPE ReservedSlot11() = 0; // +0x2C
     virtual HRESULT STDMETHODCALLTYPE LaunchApplet(DWORD dwAppletId, BSTR bstrCmdLine) = 0; // +0x30
 };

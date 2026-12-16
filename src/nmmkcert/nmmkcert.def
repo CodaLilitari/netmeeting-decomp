@@ -1,0 +1,4 @@
+LIBRARY nmmkcert
+EXPORTS
+    NmMakeCert          @1
+    NmMakeCertCleanup   @2

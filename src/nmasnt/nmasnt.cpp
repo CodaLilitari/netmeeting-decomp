@@ -17,8 +17,11 @@
 #include <stdint.h>
 
 #include "nm_internal.h"
+#include "wddm_capture.h"
 
 namespace {
+
+nm::wddm::UserModeShareTracker g_wddmTracker;
 
 // Shared state across processes in original .data / shared section
 HINSTANCE g_hInstance       = NULL;
@@ -137,7 +140,11 @@ BOOL WINAPI OSI_FunctionRequest(DWORD escapeFn, OSI_ESCAPE_HEADER *pHeader, DWOR
         reinterpret_cast<LPSTR>(pHeader));
 
     DeleteDC(hdc);
-    return (rc > 0) ? TRUE : FALSE;
+    if (rc > 0) {
+        return TRUE;
+    }
+    // Modern WDDM fallback (Vista/7/10/11 where mnmdd.sys cannot load):
+    return g_wddmTracker.handle_escape(escapeFn, pHeader, cbSize) ? TRUE : FALSE;
 }
 
 // Ordinal 8 @ 0x6C30136D
