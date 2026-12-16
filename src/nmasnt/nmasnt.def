@@ -1,0 +1,12 @@
+LIBRARY nmasnt
+EXPORTS
+    HOOK_Init                       @1
+    OSI_FunctionRequest             @2
+    OSI_InstallHighLevelMouseHook   @3
+    OSI_IsWOWWindow                 @4
+    OSI_IsWindowScreenSaver         @5
+    OSI_SetDriverName               @6
+    OSI_ShareWindow                 @7
+    OSI_StartWindowTracking         @8
+    OSI_StopWindowTracking          @9
+    OSI_UnshareWindow               @10

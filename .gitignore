@@ -1,0 +1,22 @@
+# Proprietary reference binaries and extracted archival installers (NEVER commit!)
+reference/
+
+# Local build outputs
+build/
+build-*/
+out/
+*.o
+*.obj
+*.a
+*.lib
+*.exp
+*.pdb
+*.ilk
+*.exe
+*.dll
+*.sys
+*.res
+*.log
+__pycache__/
+*.pyc
+.DS_Store
