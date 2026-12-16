@@ -72,15 +72,19 @@ Measured directly from unmodified `NM30.EXE` (`1,662,248` bytes, SHA-256 `d8bfd9
 | Symbol | GUID | Source |
 |---|---|---|
 | `APPID_NetMeeting` | `{5CE55CD8-5179-11D2-931D-0000F875AE17}` | `conf.exe` RGS #92 |
-| `CLSID_NmManager` | `{068B0700-718C-11D0-8B1A-00A0C91BC90E}` | `conf.exe` RGS #95, `cb32.exe`, `wb32.exe` |
-| `CLSID_NetMeetingApp` | `{3E9BAF2D-7A79-11D2-9334-0000F875AE17}` | `conf.exe` RGS #96 (`NetMeeting.App.1`) |
+| `CLSID_NmManager` | `{068B0700-718C-11D0-8B1A-00A0C91BC90E}` | `conf.exe` RGS #95, `msconf.dll` RGS #201, `cb32.exe`, `wb32.exe` |
+| `CLSID_NetMeetingApp` | `{3E9BAF2D-7A79-11D2-9334-0000F875AE17}` | `conf.exe` RGS #96 (`NetMeeting.App.1`), `msconf.dll` RGS #200 |
 | `CLSID_NmApplet` | `{8C3ADF99-CCFE-11D2-AD10-00C04F72DD47}` | `conf.exe` RGS #97 |
-| `IID_IInternalConfExe` | `{97799F9C-A969-11D2-9355-0000F875AE17}` | `cb32.exe` (`0x00401308`), `wb32.exe` (`0x00401328`) |
+| `CLSID_NmSysInfo` | `{507708CC-A74A-11D2-9351-0000F875AE17}` | `msconf.dll` RGS #202 |
+| `CLSID_MarshalableTI` | `{466D66FA-9616-11D2-9342-0000F875AE17}` | `msconf.dll` RGS #203 (`Mslablti.MarshalableTI.1`) |
+| `IID_IInternalConfExe` | `{97799F9C-A969-11D2-9355-0000F875AE17}` | `cb32.exe` (`0x00401308`), `wb32.exe` (`0x00401328`), `msconf.dll` (`0x6A601318`) |
 
-`IInternalConfExe::LaunchApplet` sits at vtable offset `+0x30` (slot 12):
-- `LaunchApplet(1, NULL)` -> T.120 Chat (`nmchat.dll`)
-- `LaunchApplet(2, bstrFile)` -> T.126 Whiteboard (`nmwb.dll`)
-- `LaunchApplet(3, bstrFile)` -> Legacy 2.x Whiteboard (`nmoldwb.dll`, triggered via `wb32.exe - <file>`)
+Verified `IInternalConfExe` vtable slots:
+- Slot 10 (`+0x28`): `ShellCalltoProtocolHandler(BSTR bstrUrl, BOOL bStrict)` (called by `msconf.dll!CallToHelper` @ `0x6A60290C`)
+- Slot 12 (`+0x30`): `LaunchApplet(DWORD dwAppletId, BSTR bstrCmdLine)`:
+  - `LaunchApplet(1, NULL)` -> T.120 Chat (`nmchat.dll`)
+  - `LaunchApplet(2, bstrFile)` -> T.126 Whiteboard (`nmwb.dll`)
+  - `LaunchApplet(3, bstrFile)` -> Legacy 2.x Whiteboard (`nmoldwb.dll`, triggered via `wb32.exe - <file>`)
 
 ## 4. The `mnmdd.sys` Modernization Seam (`nmasnt.dll`)
 
@@ -95,13 +99,13 @@ Disassembly of `nmasnt.dll` (`0x6C301AC4`) revealed the exact user-to-driver bou
 
 ## 5. Phased Decompilation Roadmap
 
-- **Phase 1 (Foundations & Leaf Binaries — IN PROGRESS):**
-  - `cb32.exe` (done), `wb32.exe` (done), `nmasnt.dll` (done), T.120/TPKT/X.224 framing tests (done).
-  - Next: `nmmkcert.dll` (6.6 KB), `nmpgmgrp.exe` (5.5 KB), `mnmsrvc.exe` (13.2 KB), `msconf.dll` (39.5 KB).
-- **Phase 2 (T.120 Multipoint & Applets):**
-  - `mst123.dll` (34.6 KB) -> `mst120.dll` (234 KB, 15 exports) -> `nmchat.dll` (34.7 KB) -> `nmft.dll` (63.9 KB) -> `nmwb.dll` (130 KB).
-  - Wire interop validation against VintageHive and Win98/XP NetMeeting 3.01.
-- **Phase 3 (COM SDK & Main UI):**
-  - `nmcom.dll` (53.4 KB) + `confmrsl.dll` (20.3 KB) + `conf.exe` (311 KB, 45 dialogs).
-- **Phase 4 (ILS, H.323, Audio/Video, and User-Mode App Sharing):**
-  - `ils.dll` (55.7 KB), `h323cc.dll` (34.6 KB), `callcont.dll` (365 KB), `nac.dll` / `rrcm.dll`, and modern DXGI backend for `nmas.nt`.
+- **Phase 1 (Foundations & Leaf Binaries — COMPLETE):**
+  - `cb32.exe`, `wb32.exe`, `nmasnt.dll` (10/10 + WDDM fallback), `nmmkcert.dll` (2/2), `nmpgmgrp.exe`, `mnmsrvc.exe`, `msconf.dll` (9/9 + `callto:` parser).
+- **Phase 2 (T.120 Multipoint & Applets — IN PROGRESS):**
+  - `mst123.dll` (1/1), `mst120.dll` (15/15 + portable TPKT/X.224/MCS/GCC loopback-tested wire core), `nmchat.dll` (1/1 + Chat PDU), `ils.dll` (4/4 + LDAP schema).
+  - Next: full stateful MCS domain provider inside `mst120.dll`, T.127 `nmft.dll`, T.126 `nmwb.dll`, and live interop tests against VintageHive and Win98/XP NetMeeting 3.01.
+- **Phase 3 (COM SDK & Main UI — STARTED):**
+  - `nmcom.dll` (2/2 `@2`/`@3`) + `conf.exe` LocalServer32 (`CLSID_NmManager` / `IInternalConfExe` slots 10 & 12).
+  - Next: `confmrsl.dll`, `INetMeeting` dual interface (`NetMeetingLib` TypeLib), and classic dialog/UI reconstruction.
+- **Phase 4 (H.323, Audio/Video, and User-Mode App Sharing):**
+  - `h323cc.dll`, `callcont.dll`, `nac.dll` / `rrcm.dll`, `nmas.nt` wired into our WDDM `nmasnt.dll`.

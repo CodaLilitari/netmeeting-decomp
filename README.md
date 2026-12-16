@@ -1,46 +1,91 @@
 # Microsoft NetMeeting 3.01 Decompilation & Modernization
 
-Clean-room-verified hybrid reverse engineering, decompilation, and modernized C/C++ restoration of **Microsoft NetMeeting 3.01** (`4.4.3399.0`), inspired by historical software preservation releases such as `microsoft/comic-chat`.
+[![CI](https://github.com/CodaLilitari/netmeeting-decomp/actions/workflows/ci.yml/badge.svg)](https://github.com/CodaLilitari/netmeeting-decomp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## Goals
-1. **Binary-grounded decompilation** of NetMeeting 3.01's core Win32 executables and modular DLLs (`cb32.exe`, `wb32.exe`, `nmasnt.dll`, `nmmkcert.dll`, `nmchat.dll`, `nmcom.dll`, `msconf.dll`, `ils.dll`, `nmft.dll`, `nmwb.dll`, `mst120.dll`, `conf.exe`, `mnmsrvc.exe`, `h323cc.dll`, `callcont.dll`, `nac.dll`, `rrcm.dll`).
-2. **Modern buildability** with `i686-w64-mingw32-g++` (Linux cross-compile) and MSVC / CMake on modern Windows 10/11.
-3. **Modern OS & protocol preservation**, including:
-   - Replacing the legacy XPDM kernel mirror driver (`mnmdd.sys` / `mnmdd.dll`) at the cleanly reverse-engineered `nmasnt.dll` / `OSI_FunctionRequest` seam with user-mode DXGI Desktop Duplication / GDI capture.
-   - Interoperating over LAN/VPN with unmodified Windows 98/2000/XP NetMeeting 3.01 installations and retro infrastructure such as [VintageHive](https://github.com/FoxCouncil/VintageHive) (ILS + H.323 + T.120).
+Binary-verified hybrid reverse engineering, decompilation, and modernized C/C++ restoration of **Microsoft NetMeeting 3.01** (`4.4.3399.0`), inspired by historical preservation releases such as `microsoft/comic-chat`.
+
+NetMeeting 3.01 (1999–2001) was the blueprint for modern desktop conferencing and screen sharing — its ITU T.120 / T.128 application-sharing engine is the direct architectural ancestor of Windows Terminal Services and Remote Desktop Protocol (RDP), and late-90s/early-2000s Microsoft apps (including Comic Chat's `nmproto` and MSN Messenger 5.0's `CSBControlT120`) integrated directly with it via COM and T.120.
+
+## Highlights
+- **13 Win32 x86 binaries cross-compiling cleanly** (`cb32.exe`, `wb32.exe`, `nmpgmgrp.exe`, `mnmsrvc.exe`, `conf.exe`, `nmasnt.dll`, `nmmkcert.dll`, `msconf.dll`, `nmcom.dll`, `nmchat.dll`, `mst120.dll`, `mst123.dll`, `ils.dll`) via `i686-w64-mingw32-g++` and MSVC/CMake.
+- **44/44 exact ordinal + name PE export parity** across all 8 rebuilt DLLs, continuously audited against retail `NM30.EXE` via `tools/check_export_parity.py`.
+- **Modern WDDM screen-sharing seam:** `nmasnt.dll!OSI_FunctionRequest` intercepts legacy `mnmdd.sys` `ExtEscape` (`0x1102` / `0x79C2`) calls and falls back cleanly to user-mode `PrintWindow` / GDI capture on Windows Vista/7/10/11 where XPDM kernel mirror drivers cannot load.
+- **Portable T.120 & ILS wire core:** RFC 1006 TPKT, ISO 8073 X.224, T.125 MCS BER/PER, T.124 GCC (`{0.0.20.124.0.1}`), UTF-16LE NetMeeting Chat PDU, `callto:` URI parser, and Site Server ILS / [VintageHive](https://github.com/FoxCouncil/VintageHive) LDAP `rtPerson` schema — verified by a live localhost TCP loopback conference test.
 
 ## Clean-Room & Legal Policy
-- **No original Microsoft binaries, installers, help files, or artwork are committed to this repository.**
-- Reference installers live strictly under `reference/` (gitignored) and are verified locally via `tools/verify_reference.py`.
-- Target reference archive: `NM30.EXE` (NetMeeting 3.01, file version `4.4.3399.0`, SHA-1 `ede6210a5eb75432c7623288e367e4e02468dc14`, SHA-256 `d8bfd9f1f8d7be6130848fb8a162838bfc5d0cf43c7013e4ef129aaf2051ad0c`).
+- **Zero original Microsoft binaries, installers, `.chm`/`.hlp` help files, `.wav` sounds, or copyrighted art assets are committed to this repository.**
+- Reference installers live strictly under `reference/` (gitignored) and are verified locally using `tools/verify_reference.py`.
+- Target unmodified baseline:
+  - Archive: `NM30.EXE` (Microsoft NetMeeting 3.01, file version `4.4.3399.0`, `1,662,248` bytes, 52 extracted files)
+  - SHA-1: `ede6210a5eb75432c7623288e367e4e02468dc14`
+  - SHA-256: `d8bfd9f1f8d7be6130848fb8a162838bfc5d0cf43c7013e4ef129aaf2051ad0c`
 
-## Repository Layout
-- `include/` — Reconstructed COM GUIDs, internal interfaces (`IInternalConfExe`, `INetMeeting`, `OSI_ESCAPE_HEADER`), and T.120/H.323 protocol headers.
-- `src/cb32/` & `src/wb32/` — 100% instruction-verified `cb32.exe` and `wb32.exe` applet launchers.
-- `src/nmpgmgrp/` & `src/mnmsrvc/` — Decompiled `nmpgmgrp.exe` (Start Menu ShellLink helper) and `mnmsrvc.exe` (Remote Desktop Sharing SCM service).
-- `src/nmasnt/` — Decompiled `nmasnt.dll` (10/10 exact export parity + modern WDDM `PrintWindow` user-mode fallback for `mnmdd.sys`).
-- `src/nmmkcert/` & `src/msconf/` — Decompiled `nmmkcert.dll` (2/2 exports) and `msconf.dll` (9/9 exports + `callto:` / `.cnf` parser).
-- `src/nmcom/`, `src/nmchat/`, `src/mst120/`, `src/mst123/`, `src/ils/` — Rebuilt modular DLLs (`44/44` total exact ordinal+name export parity across all 8 DLLs, verified by `tools/check_export_parity.py`).
-- `src/conf/` — Modernized `conf.exe` LocalServer32 host implementing `CLSID_NmManager` / `IInternalConfExe`.
-- `src/t120/` — Portable TPKT (RFC 1006) + X.224 + MCS (T.125) + GCC (T.124) + NetMeeting Chat PDU + ILS LDAP framing library.
-- `tests/` — Host unit tests + live localhost TCP T.120 conference handshake & Chat PDU loopback test.
-- `docs/` — [ARCHITECTURE.md](docs/ARCHITECTURE.md) and [DECOMP_STATUS.md](docs/DECOMP_STATUS.md).
-- `tools/` — Python PE/Capstone disassembly, reference verifier (`verify_reference.py`), and PE export parity audit (`check_export_parity.py`).
+## Documentation Index
+| Document | Contents |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 25-module PE inventory, layered architecture diagram, COM GUID/vtable map, WDDM seam, and phased roadmap |
+| [docs/PROTOCOLS.md](docs/PROTOCOLS.md) | Wire-level specifications for `OSI_FunctionRequest` escapes, `callto:` / `.cnf`, TPKT, X.224, T.125 MCS, T.124 GCC, Chat PDU, and ILS LDAP |
+| [docs/REVERSE_ENGINEERING.md](docs/REVERSE_ENGINEERING.md) | Reproducible binary receipts (virtual addresses, exact instruction notes, disassembly workflow, and parity verification) |
+| [docs/DECOMP_STATUS.md](docs/DECOMP_STATUS.md) | Module-by-module decompilation progress and export parity ledger |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Clean-room rules, RE workflow, adding modules, and test/CI expectations |
 
-## Building
+## Quick Start
 
-### Host Unit Tests (Linux / macOS / Windows)
+### 1. Build & Run Host Unit + Live Loopback T.120 Tests (Linux / macOS / Windows)
 ```bash
 cmake -S . -B build-host -GNinja
 cmake --build build-host
 ctest --test-dir build-host --output-on-failure
 ```
 
-### Win32 x86 Binaries (Cross-compile on Linux via MinGW-w64)
+### 2. Cross-Compile All 13 Win32 x86 Binaries (Linux via MinGW-w64)
 ```bash
+sudo apt-get install -y cmake ninja-build g++-mingw-w64-i686
 cmake -S . -B build-win32 -GNinja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake
 cmake --build build-win32
 ```
 
+### 3. Native Windows Build (MSVC / Visual Studio 2022+)
+```powershell
+cmake -S . -B build-msvc -A Win32
+cmake --build build-msvc --config Release
+```
+
+### 4. Local Reference & PE Export Parity Verification (Optional — Requires Local `NM30.EXE`)
+Place unmodified `NM30.EXE` at `reference/downloads/NM30.EXE`, extract it with `cabextract -d reference/extracted/nm30 reference/downloads/NM30.EXE`, and run:
+```bash
+python3 tools/verify_reference.py
+python3 tools/check_export_parity.py
+```
+
+## Repository Layout
+```
+netmeeting-decomp/
+├── cmake/mingw-i686.cmake       # MinGW-w64 32-bit Windows cross-compile toolchain
+├── docs/                        # Architecture, wire protocols, RE receipts, status ledger
+├── include/                     # Verified COM GUIDs, IInternalConfExe, OSI escape headers
+├── src/
+│   ├── cb32/                    # 100% decompiled cb32.exe (Chat launcher)
+│   ├── wb32/                    # 100% decompiled wb32.exe (Whiteboard launcher + cmdline parser)
+│   ├── nmpgmgrp/                # Decompiled nmpgmgrp.exe (Start Menu ShellLink helper)
+│   ├── mnmsrvc/                 # Decompiled mnmsrvc.exe (Remote Desktop Sharing SCM service)
+│   ├── conf/                    # Modernized conf.exe LocalServer32 (CLSID_NmManager)
+│   ├── nmasnt/                  # Decompiled nmasnt.dll (10/10 exports) + WDDM capture fallback
+│   ├── nmmkcert/                # Decompiled nmmkcert.dll (2/2 exports) + X.500 DN builder
+│   ├── msconf/                  # Decompiled msconf.dll (9/9 exports) + callto: / .cnf parser
+│   ├── nmcom/                   # Rebuilt nmcom.dll (2/2 exports @2/@3)
+│   ├── nmchat/                  # Rebuilt nmchat.dll (1/1 export @1)
+│   ├── mst120/                  # Rebuilt mst120.dll (15/15 exports @1..@15)
+│   ├── mst123/                  # Rebuilt mst123.dll (1/1 export @1)
+│   ├── ils/                     # Rebuilt ils.dll (4/4 exports @2..@5)
+│   └── t120/                    # Portable TPKT/X.224/MCS/GCC/Chat/ILS wire library
+├── tests/                       # Host unit + live localhost TCP T.120 loopback tests
+└── tools/                       # PE/Capstone inspector, hash verifier, export parity checker
+```
+
+## Related Sister Project
+- **[CodaLilitari/msn-messenger-decomp](https://github.com/CodaLilitari/msn-messenger-decomp)** — Decompilation & modernization of MSN Messenger 5.0 (`5.0.0540`), whose `CSBControlT120` / `CTLEWhiteboard` / `CTLEAppSharing` classes bridge directly into NetMeeting's T.120 stack.
+
 ## Provenance
-Initiated by Richard Andrei Pemberton (`Coda Lilitari`) with analysis and decompilation tooling by `Vespera (Antigravity, Google DeepMind)`.
+Initiated by Richard Andrei Pemberton (`Coda Lilitari`) with binary reverse-engineering, decompilation, and verification tooling by `Vespera (Antigravity, Google DeepMind)`.

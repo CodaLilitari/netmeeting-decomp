@@ -1,0 +1,55 @@
+# NetMeeting 3.01 Reverse Engineering Receipts (`4.4.3399.0`)
+
+Every decompiled module in this repository is grounded in direct PE / Capstone x86 disassembly of unmodified `NM30.EXE` (SHA-256 `d8bfd9f1f8d7be6130848fb8a162838bfc5d0cf43c7013e4ef129aaf2051ad0c`). Public `.dbg` symbols for build `4.4.3399.0` were probed against `msdl.microsoft.com/download/symbols` and confirmed unavailable (HTTP 404); all names, GUIDs, ordinals, and vtable layouts below were extracted directly from the binaries.
+
+## Tooling
+- `tools/verify_reference.py` — Verifies `NM30.EXE` SHA-1/SHA-256 and presence of all 25 core extracted modules.
+- `tools/re_inspect.py <pe_path> --va <addr> --count <n>` — Disassembles x86 functions with inline IAT, string, and GUID resolution.
+- `tools/check_export_parity.py` — Automated PE export table diff against retail DLLs (currently **44/44 exports across 8 DLLs**).
+
+---
+
+## Verified Binary Findings by Module
+
+### `cb32.exe` (Base `0x00400000`, `.text` `1,148` B)
+- **Entry (`0x00401378..0x004013CA`):** Calls `CoInitialize(NULL)`, `CoCreateInstance(CLSID_NmManager @ 0x00401248, NULL, CLSCTX_LOCAL_SERVER /*4*/, IID_IInternalConfExe @ 0x00401308, &pConf)`, invokes vtable slot 12 (`call [ecx + 0x30]` = `LaunchApplet(1, NULL)`), calls `Release()`, `CoUninitialize()`, `ExitProcess(0)`.
+
+### `wb32.exe` (Base `0x00400000`, `.text` `1,482` B)
+- **Entry (`0x00401398..0x00401485`):** Parses `GetCommandLineA()` with `CharNextA` skipping two `"` quote characters and one trailing space. If remaining text begins with `"- "` (`0x2D 0x20`), sets `bNewWhiteboard = FALSE` and advances past `"- "`. Converts remaining argument to `BSTR` via `MultiByteToWideChar` + `SysAllocStringLen`. Computes applet ID via `neg bl; sbb ebx, ebx; add ebx, 3` (`2` for T.126 `nmwb.dll`, `3` for legacy 2.x `nmoldwb.dll`), calls `IInternalConfExe::LaunchApplet` (`+0x30`), frees `BSTR`, exits.
+
+### `nmasnt.dll` (Base `0x6C300000`, `.text` `4,110` B, 10 exports)
+| Ordinal | Export | Retail VA | Verified Behavior |
+|---:|---|---|---|
+| `@1` | `HOOK_Init` | `0x6C301356` | Stores `g_hwndNotify` (`0x6C303000`) and `g_atomSharedProp` (`0x6C303004`) |
+| `@2` | `OSI_FunctionRequest` | `0x6C301AC4` | Populates `OSI_ESCAPE_HEADER` (`0xDC123BED` / `0x00030D47`), dispatches `ExtEscape` `0x1102` (`[0x500..0x5FF]`) or `0x79C2` |
+| `@3` | `OSI_InstallHighLevelMouseHook` | `0x6C3019BB` | Installs/removes `WH_MOUSE` (`7`) hook |
+| `@4` | `OSI_IsWOWWindow` | `0x6C3013D1` | Checks `GetClassLongA(hwnd, -27)` (`GCL_WOWWORDS`), `!IsBadReadPtr(p, 4)`, `*p != 0` |
+| `@5` | `OSI_IsWindowScreenSaver` | `0x6C3013CC` | Literal `xor eax, eax; ret 4` (`FALSE` on NT) |
+| `@6` | `OSI_SetDriverName` | `0x6C301AA2` | Copies driver name to `0x6C30300C` (or clears byte 0 if `NULL`) |
+| `@7` | `OSI_ShareWindow` | `0x6C30170E` | `SetPropA`, invokes `OSI_FunctionRequest(0x500, req, 0x18)`, posts `WM_APP+5` (`0x8005`) |
+| `@8` | `OSI_StartWindowTracking` | `0x6C30136D` | `SetWinEventHook(0x8000, 0x8003, hInst, proc, 0, 0, 6)` |
+| `@9` | `OSI_StopWindowTracking` | `0x6C3013B4` | `UnhookWinEvent` |
+| `@10` | `OSI_UnshareWindow` | `0x6C301790` | `RemovePropA`, invokes `OSI_FunctionRequest(0x501, req, 0x14)`, posts `0x8005` |
+
+### `nmmkcert.dll` (Base `0x6C200000`, `.text` `6,630` B, 2 exports)
+- `@1 NmMakeCert` (`0x6C2012CD`, `ret 0x18`): 6 stdcall args `(first, last, email, state, country, flags)`. Formats `CN="%s %s"`, optionally appends `, E="%s"`, `, S="%s"`, `, C="%s"`. Bit `0x2` switches to `CERT_SYSTEM_STORE_LOCAL_MACHINE` (`0x20000`) and container `L"_NmMkMchCert"`. Returns `1` on success, `-1` on error.
+- `@2 NmMakeCertCleanup` (`0x6C201479`, `ret 0x10`): `rundll32`-compatible 4-arg stdcall calling cleanup with flags `4` (current user) and `6` (local machine).
+
+### `nmpgmgrp.exe` (Base `0x00400000`, `.text` `5,518` B)
+- Entry (`0x00401C3E`) initializes COM and invokes command-line parser (`0x00401380`), which accepts case-insensitive `/a` (Add), `/d` (Delete), `/i` (Install), `/c` (Common Start Menu), `/g:"..."`, `/n:"..."`, `/p:"..."`, `/f:"..."`.
+
+### `mnmsrvc.exe` (Base `0x00400000`, `.text` `13,272` B)
+- NT dispatcher (`0x0040198F`): Registers `SERVICE_TABLE_ENTRYA` `"mnmsrvc"` / `"NetMeeting Remote Desktop Sharing"`; supports `-install`/`/install` (`0x00401BA2`) and `-remove`/`/remove` (`0x00401CA1`); synchronizes with `conf.exe` via named events `"CONF:Init"` and `"RDS:Stop"` and hidden window class `"MnmSrvcHiddenWindow"`.
+
+### `msconf.dll` (Base `0x6A600000`, `.text` `39,571` B, 9 exports)
+- `@6 DllGetVersion` (`0x6A606822`): Validates `cbSize == 20`, sets `4.4.3399` (`0x0D47`), `dwPlatformID = 1`.
+- `@82 NewMediaPhone` (`0x6A606624`), `@83 CallToProtocolHandler` (`0x6A6066DE`): Route to `CallToHelper` (`0x6A60289A`), which activates `CLSID_NmManager` (`0x6A601558`) for `IID_IInternalConfExe` (`0x6A601318`) and calls vtable slot 10 (`+0x28`).
+- `@84 OpenConfLink` (`0x6A602AD7`): Parses `[ConferenceShortcut]` INI; displays `"Conference Shortcut Error"` on invalid link.
+- RGS resources `#200..#203` confirm `CLSID_NetMeetingApp`, `CLSID_NmManager`, `CLSID_NmSysInfo` (`{507708CC-A74A-11D2-9351-0000F875AE17}`), and `CLSID_MarshalableTI` (`{466D66FA-9616-11D2-9342-0000F875AE17}`).
+
+### `nmcom.dll`, `nmchat.dll`, `mst120.dll`, `mst123.dll`, `ils.dll`
+- Non-1-based ordinals verified directly from PE export directories:
+  - `nmcom.dll`: `@2 DllGetClassObject`, `@3 DllCanUnloadNow`
+  - `ils.dll`: `@2 DllGetClassObject`, `@3 DllCanUnloadNow`, `@4 DllRegisterServer`, `@5 DllUnregisterServer`
+  - `mst120.dll`: `@1..@15` (`T120_CreateNodeController` through `T120_QueryApplet`)
+  - `nmchat.dll`: `@1 CreateAppletLoaderInterface`; `mst123.dll`: `@1 T123_CreateTransportInterface`
