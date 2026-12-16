@@ -1,0 +1,3 @@
+LIBRARY mst123
+EXPORTS
+    T123_CreateTransportInterface   @1

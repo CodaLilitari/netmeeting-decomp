@@ -16,13 +16,16 @@ Clean-room-verified hybrid reverse engineering, decompilation, and modernized C/
 
 ## Repository Layout
 - `include/` — Reconstructed COM GUIDs, internal interfaces (`IInternalConfExe`, `INetMeeting`, `OSI_ESCAPE_HEADER`), and T.120/H.323 protocol headers.
-- `src/cb32/` — Decompiled `cb32.exe` (Chat launcher — 100% instruction-verified).
-- `src/wb32/` — Decompiled `wb32.exe` (Whiteboard launcher — 100% instruction-verified).
-- `src/nmasnt/` — Decompiled `nmasnt.dll` (NT Application Sharing window-tracking hook & `OSI_FunctionRequest` escape bridge — all 10 exports).
-- `src/t120/` — Portable T.120 / TPKT (RFC 1006) / X.224 / MCS framing library (host-testable + Win32).
-- `tests/` — Host unit tests for protocol framing and command-line/struct parity.
+- `src/cb32/` & `src/wb32/` — 100% instruction-verified `cb32.exe` and `wb32.exe` applet launchers.
+- `src/nmpgmgrp/` & `src/mnmsrvc/` — Decompiled `nmpgmgrp.exe` (Start Menu ShellLink helper) and `mnmsrvc.exe` (Remote Desktop Sharing SCM service).
+- `src/nmasnt/` — Decompiled `nmasnt.dll` (10/10 exact export parity + modern WDDM `PrintWindow` user-mode fallback for `mnmdd.sys`).
+- `src/nmmkcert/` & `src/msconf/` — Decompiled `nmmkcert.dll` (2/2 exports) and `msconf.dll` (9/9 exports + `callto:` / `.cnf` parser).
+- `src/nmcom/`, `src/nmchat/`, `src/mst120/`, `src/mst123/`, `src/ils/` — Rebuilt modular DLLs (`44/44` total exact ordinal+name export parity across all 8 DLLs, verified by `tools/check_export_parity.py`).
+- `src/conf/` — Modernized `conf.exe` LocalServer32 host implementing `CLSID_NmManager` / `IInternalConfExe`.
+- `src/t120/` — Portable TPKT (RFC 1006) + X.224 + MCS (T.125) + GCC (T.124) + NetMeeting Chat PDU + ILS LDAP framing library.
+- `tests/` — Host unit tests + live localhost TCP T.120 conference handshake & Chat PDU loopback test.
 - `docs/` — [ARCHITECTURE.md](docs/ARCHITECTURE.md) and [DECOMP_STATUS.md](docs/DECOMP_STATUS.md).
-- `tools/` — Python PE/Capstone disassembly and reference hash verification scripts.
+- `tools/` — Python PE/Capstone disassembly, reference verifier (`verify_reference.py`), and PE export parity audit (`check_export_parity.py`).
 
 ## Building
 

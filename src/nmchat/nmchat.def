@@ -1,0 +1,3 @@
+LIBRARY nmchat
+EXPORTS
+    CreateAppletLoaderInterface @1

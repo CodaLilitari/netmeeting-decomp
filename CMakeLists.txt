@@ -15,43 +15,21 @@ target_include_directories(nm_t120 PUBLIC
 )
 
 if(WIN32)
-    # 100% decompiled cb32.exe (Chat launcher)
+    # Executables (5)
     add_executable(cb32 WIN32 src/cb32/cb32.cpp src/cb32/cb32.rc)
     target_include_directories(cb32 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_link_libraries(cb32 PRIVATE ole32 uuid)
 
-    # 100% decompiled wb32.exe (Whiteboard launcher)
     add_executable(wb32 WIN32 src/wb32/wb32.cpp src/wb32/wb32.rc)
     target_include_directories(wb32 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src/wb32)
     target_link_libraries(wb32 PRIVATE ole32 oleaut32 user32 uuid)
 
-    # Decompiled nmpgmgrp.exe (Program Group shortcut helper)
     add_executable(nmpgmgrp WIN32 src/nmpgmgrp/nmpgmgrp.cpp src/nmpgmgrp/nmpgmgrp.rc)
     target_link_libraries(nmpgmgrp PRIVATE ole32 shell32 uuid)
 
-    # Decompiled mnmsrvc.exe (Remote Desktop Sharing service)
     add_executable(mnmsrvc src/mnmsrvc/mnmsrvc.cpp src/mnmsrvc/mnmsrvc.rc)
     target_link_libraries(mnmsrvc PRIVATE advapi32 user32 kernel32)
 
-    # Decompiled nmasnt.dll (NT Application Sharing hook + WDDM fallback seam, 10/10 export parity)
-    add_library(nmasnt SHARED src/nmasnt/nmasnt.cpp src/nmasnt/nmasnt.def src/nmasnt/nmasnt.rc)
-    set_target_properties(nmasnt PROPERTIES PREFIX "")
-    target_include_directories(nmasnt PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src/nmasnt)
-    target_link_libraries(nmasnt PRIVATE gdi32 user32 kernel32)
-
-    # Decompiled nmmkcert.dll (X.509 self-signed cert helper, 2/2 export parity)
-    add_library(nmmkcert SHARED src/nmmkcert/nmmkcert.cpp src/nmmkcert/nmmkcert.def src/nmmkcert/nmmkcert.rc)
-    set_target_properties(nmmkcert PROPERTIES PREFIX "")
-    target_include_directories(nmmkcert PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src/nmmkcert)
-    target_link_libraries(nmmkcert PRIVATE crypt32 advapi32 kernel32)
-
-    # Decompiled msconf.dll (callto: / .cnf handler & COM shell, 9/9 export parity)
-    add_library(msconf SHARED src/msconf/msconf.cpp src/msconf/msconf.def src/msconf/msconf.rc)
-    set_target_properties(msconf PROPERTIES PREFIX "")
-    target_include_directories(msconf PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src/msconf)
-    target_link_libraries(msconf PRIVATE ole32 oleaut32 user32 advapi32 uuid)
-
-    # Modernized conf.exe LocalServer32 host (CLSID_NmManager / IInternalConfExe)
     add_executable(conf WIN32 src/conf/conf.cpp src/conf/conf.rc)
     target_include_directories(conf PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -60,11 +38,44 @@ if(WIN32)
     )
     target_link_libraries(conf PRIVATE nm_t120 ole32 oleaut32 ws2_32 comctl32 user32 gdi32 uuid)
 
-    if(MINGW)
-        foreach(dll_target nmasnt nmmkcert msconf)
+    # DLLs (8 — 44/44 verified exact ordinal + name exports!)
+    add_library(nmasnt SHARED src/nmasnt/nmasnt.cpp src/nmasnt/nmasnt.def src/nmasnt/nmasnt.rc)
+    target_include_directories(nmasnt PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src/nmasnt)
+    target_link_libraries(nmasnt PRIVATE gdi32 user32 kernel32)
+
+    add_library(nmmkcert SHARED src/nmmkcert/nmmkcert.cpp src/nmmkcert/nmmkcert.def src/nmmkcert/nmmkcert.rc)
+    target_include_directories(nmmkcert PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src/nmmkcert)
+    target_link_libraries(nmmkcert PRIVATE crypt32 advapi32 kernel32)
+
+    add_library(msconf SHARED src/msconf/msconf.cpp src/msconf/msconf.def src/msconf/msconf.rc)
+    target_include_directories(msconf PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src/msconf)
+    target_link_libraries(msconf PRIVATE ole32 oleaut32 user32 advapi32 uuid)
+
+    add_library(nmcom SHARED src/nmcom/nmcom.cpp src/nmcom/nmcom.def)
+    target_include_directories(nmcom PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_link_libraries(nmcom PRIVATE ole32 uuid)
+
+    add_library(nmchat SHARED src/nmchat/nmchat.cpp src/nmchat/nmchat.def)
+    target_include_directories(nmchat PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src/t120)
+    target_link_libraries(nmchat PRIVATE nm_t120 user32)
+
+    add_library(mst120 SHARED src/mst120/mst120.cpp src/mst120/mst120.def)
+    target_include_directories(mst120 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src/t120)
+    target_link_libraries(mst120 PRIVATE nm_t120 ws2_32)
+
+    add_library(mst123 SHARED src/mst123/mst123.cpp src/mst123/mst123.def)
+    target_link_libraries(mst123 PRIVATE kernel32)
+
+    add_library(ils SHARED src/ils/ils.cpp src/ils/ils.def)
+    target_include_directories(ils PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src/t120)
+    target_link_libraries(ils PRIVATE nm_t120 ole32)
+
+    foreach(dll_target nmasnt nmmkcert msconf nmcom nmchat mst120 mst123 ils)
+        set_target_properties(${dll_target} PROPERTIES PREFIX "")
+        if(MINGW)
             target_link_options(${dll_target} PRIVATE "-Wl,--enable-stdcall-fixup")
-        endforeach()
-    endif()
+        endif()
+    endforeach()
 else()
     enable_testing()
     find_package(Threads REQUIRED)

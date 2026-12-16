@@ -1,0 +1,17 @@
+LIBRARY mst120
+EXPORTS
+    T120_CreateNodeController       @1
+    T120_GetSecurityInfoFromGCCID   @2
+    T120_TprtSecCtrl                @3
+    GCC_CreateAppSap                @4
+    MCS_AttachRequest               @5
+    T120_AppletStatus               @6
+    T120_CloseApplet                @7
+    T120_CreateAppletSAP            @8
+    T120_CreateControlSAP           @9
+    T120_CreatePluggableTransport   @10
+    T120_GetNodeName                @11
+    T120_GetNodeVersion             @12
+    T120_GetUserData                @13
+    T120_LoadApplet                 @14
+    T120_QueryApplet                @15
