@@ -1,0 +1,4 @@
+LIBRARY nmft
+EXPORTS
+    CreateAppletLoaderInterface @1
+    FT_CreateInterface          @2

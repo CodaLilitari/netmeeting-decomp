@@ -15,6 +15,12 @@ target_include_directories(nm_t120 PUBLIC
 )
 
 if(WIN32)
+    set(NM_WIN32_LINK_FLAGS "")
+    if(MINGW)
+        # Produce 100% standalone Win32 binaries (zero external libgcc/libstdc++/winpthread DLLs)
+        set(NM_WIN32_LINK_FLAGS "-static-libgcc" "-static-libstdc++" "-Wl,-Bstatic" "-lwinpthread" "-Wl,-Bdynamic")
+    endif()
+
     # Executables (5)
     add_executable(cb32 WIN32 src/cb32/cb32.cpp src/cb32/cb32.rc)
     target_include_directories(cb32 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -38,7 +44,11 @@ if(WIN32)
     )
     target_link_libraries(conf PRIVATE nm_t120 ole32 oleaut32 ws2_32 comctl32 user32 gdi32 uuid)
 
-    # DLLs (8 — 44/44 verified exact ordinal + name exports!)
+    foreach(exe_target cb32 wb32 nmpgmgrp mnmsrvc conf)
+        target_link_options(${exe_target} PRIVATE ${NM_WIN32_LINK_FLAGS})
+    endforeach()
+
+    # DLLs (11 — 50/50 verified exact ordinal + name exports!)
     add_library(nmasnt SHARED src/nmasnt/nmasnt.cpp src/nmasnt/nmasnt.def src/nmasnt/nmasnt.rc)
     target_include_directories(nmasnt PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src/nmasnt)
     target_link_libraries(nmasnt PRIVATE gdi32 user32 kernel32)
@@ -57,7 +67,16 @@ if(WIN32)
 
     add_library(nmchat SHARED src/nmchat/nmchat.cpp src/nmchat/nmchat.def)
     target_include_directories(nmchat PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src/t120)
-    target_link_libraries(nmchat PRIVATE nm_t120 user32)
+    target_link_libraries(nmchat PRIVATE nm_t120 comctl32 user32 gdi32)
+
+    add_library(nmwb SHARED src/nmwb/nmwb.cpp src/nmwb/nmwb.def)
+    target_link_libraries(nmwb PRIVATE comctl32 user32 gdi32)
+
+    add_library(nmft SHARED src/nmft/nmft.cpp src/nmft/nmft.def)
+    target_link_libraries(nmft PRIVATE kernel32)
+
+    add_library(nmoldwb SHARED src/nmoldwb/nmoldwb.cpp src/nmoldwb/nmoldwb.def)
+    target_link_libraries(nmoldwb PRIVATE kernel32)
 
     add_library(mst120 SHARED src/mst120/mst120.cpp src/mst120/mst120.def)
     target_include_directories(mst120 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src/t120)
@@ -70,10 +89,10 @@ if(WIN32)
     target_include_directories(ils PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src/t120)
     target_link_libraries(ils PRIVATE nm_t120 ole32)
 
-    foreach(dll_target nmasnt nmmkcert msconf nmcom nmchat mst120 mst123 ils)
+    foreach(dll_target nmasnt nmmkcert msconf nmcom nmchat nmwb nmft nmoldwb mst120 mst123 ils)
         set_target_properties(${dll_target} PROPERTIES PREFIX "")
         if(MINGW)
-            target_link_options(${dll_target} PRIVATE "-Wl,--enable-stdcall-fixup")
+            target_link_options(${dll_target} PRIVATE "-Wl,--enable-stdcall-fixup" ${NM_WIN32_LINK_FLAGS})
         endif()
     endforeach()
 else()

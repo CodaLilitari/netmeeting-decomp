@@ -36,6 +36,8 @@ Measured directly from unmodified `NM30.EXE` (`1,662,248` bytes, SHA-256 `d8bfd9
 
 ## 2. Layered Architecture
 
+![NetMeeting 3.01 Clean-Room Module Architecture](screenshots/architecture-graph.png)
+
 ```
                      +------------------------------------------+
                      |  Shell / Launchers                       |
@@ -102,10 +104,10 @@ Disassembly of `nmasnt.dll` (`0x6C301AC4`) revealed the exact user-to-driver bou
 - **Phase 1 (Foundations & Leaf Binaries — COMPLETE):**
   - `cb32.exe`, `wb32.exe`, `nmasnt.dll` (10/10 + WDDM fallback), `nmmkcert.dll` (2/2), `nmpgmgrp.exe`, `mnmsrvc.exe`, `msconf.dll` (9/9 + `callto:` parser).
 - **Phase 2 (T.120 Multipoint & Applets — IN PROGRESS):**
-  - `mst123.dll` (1/1), `mst120.dll` (15/15 + portable TPKT/X.224/MCS/GCC loopback-tested wire core), `nmchat.dll` (1/1 + Chat PDU), `ils.dll` (4/4 + LDAP schema).
-  - Next: full stateful MCS domain provider inside `mst120.dll`, T.127 `nmft.dll`, T.126 `nmwb.dll`, and live interop tests against VintageHive and Win98/XP NetMeeting 3.01.
-- **Phase 3 (COM SDK & Main UI — STARTED):**
-  - `nmcom.dll` (2/2 `@2`/`@3`) + `conf.exe` LocalServer32 (`CLSID_NmManager` / `IInternalConfExe` slots 10 & 12).
-  - Next: `confmrsl.dll`, `INetMeeting` dual interface (`NetMeetingLib` TypeLib), and classic dialog/UI reconstruction.
+  - `mst123.dll` (1/1), `mst120.dll` (15/15 + portable TPKT/X.224/MCS/GCC loopback-tested wire core), `nmchat.dll` (1/1 + interactive T.120 Chat UI & UTF-16LE PDU), `nmwb.dll` (1/1 + interactive T.126 GDI Whiteboard), `nmft.dll` (2/2), `nmoldwb.dll` (3/3), `ils.dll` (4/4 + LDAP schema).
+  - Next: full stateful MCS domain provider inside `mst120.dll`, T.127 wire transfer loop in `nmft.dll`, T.126 network sync in `nmwb.dll`, and live interop tests against VintageHive and Win98/XP NetMeeting 3.01.
+- **Phase 3 (COM SDK & Main UI — IN PROGRESS):**
+  - `nmcom.dll` (2/2 `@2`/`@3`) + interactive `conf.exe` LocalServer32 (`CLSID_NmManager` / `IInternalConfExe` slots 10 & 12, classic Call/Video/Participants Win32 UI, dynamic `nmchat.dll`/`nmwb.dll` loading, `--demo` & `--applets` modes).
+  - Next: `confmrsl.dll`, `INetMeeting` dual interface (`NetMeetingLib` TypeLib), and remaining secondary dialogs.
 - **Phase 4 (H.323, Audio/Video, and User-Mode App Sharing):**
   - `h323cc.dll`, `callcont.dll`, `nac.dll` / `rrcm.dll`, `nmas.nt` wired into our WDDM `nmasnt.dll`.

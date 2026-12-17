@@ -5,7 +5,7 @@ Every decompiled module in this repository is grounded in direct PE / Capstone x
 ## Tooling
 - `tools/verify_reference.py` — Verifies `NM30.EXE` SHA-1/SHA-256 and presence of all 25 core extracted modules.
 - `tools/re_inspect.py <pe_path> --va <addr> --count <n>` — Disassembles x86 functions with inline IAT, string, and GUID resolution.
-- `tools/check_export_parity.py` — Automated PE export table diff against retail DLLs (currently **44/44 exports across 8 DLLs**).
+- `tools/check_export_parity.py` — Automated PE export table diff against retail DLLs (currently **50/50 exports across 11 DLLs**).
 
 ---
 
@@ -47,9 +47,13 @@ Every decompiled module in this repository is grounded in direct PE / Capstone x
 - `@84 OpenConfLink` (`0x6A602AD7`): Parses `[ConferenceShortcut]` INI; displays `"Conference Shortcut Error"` on invalid link.
 - RGS resources `#200..#203` confirm `CLSID_NetMeetingApp`, `CLSID_NmManager`, `CLSID_NmSysInfo` (`{507708CC-A74A-11D2-9351-0000F875AE17}`), and `CLSID_MarshalableTI` (`{466D66FA-9616-11D2-9342-0000F875AE17}`).
 
-### `nmcom.dll`, `nmchat.dll`, `mst120.dll`, `mst123.dll`, `ils.dll`
-- Non-1-based ordinals verified directly from PE export directories:
+### `nmcom.dll`, `nmchat.dll`, `nmwb.dll`, `nmft.dll`, `nmoldwb.dll`, `mst120.dll`, `mst123.dll`, `ils.dll`
+- Exact ordinals and entry virtual addresses verified directly from retail PE export directories:
   - `nmcom.dll`: `@2 DllGetClassObject`, `@3 DllCanUnloadNow`
   - `ils.dll`: `@2 DllGetClassObject`, `@3 DllCanUnloadNow`, `@4 DllRegisterServer`, `@5 DllUnregisterServer`
   - `mst120.dll`: `@1..@15` (`T120_CreateNodeController` through `T120_QueryApplet`)
-  - `nmchat.dll`: `@1 CreateAppletLoaderInterface`; `mst123.dll`: `@1 T123_CreateTransportInterface`
+  - `mst123.dll`: `@1 T123_CreateTransportInterface`
+  - `nmchat.dll` (`0x6AA00000`): `@1 CreateAppletLoaderInterface` (`0x6AA01D20`); retail menu resources confirm `&File`, `&Edit`, `&View`, `&Save`, `Save &As...`, `C&lear All`, `&Status Bar`, `&Options...`, `S&end Message`
+  - `nmwb.dll` (`0x6A900000`): `@1 CreateAppletLoaderInterface` (`0x6A91E7F4`); retail menu resources confirm `&File`, `&Edit`, `&View`, `&Tools`, `&Selector`, `&Pen`, `&Highlighter`, `&Line`, `&Filled Rectangle`, `&Unfilled Ellipse`, `&Text`
+  - `nmft.dll` (`0x6A700000`): `@1 CreateAppletLoaderInterface` (`0x6A708DFA`), `@2 FT_CreateInterface` (`0x6A701EFE`)
+  - `nmoldwb.dll` (`0x6A800000`): `@1 InitWB` (`0x6A80C5C2`), `@2 RunWB` (`0x6A80C68F`), `@3 TermWB` (`0x6A80C643`)

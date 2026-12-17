@@ -1,0 +1,111 @@
+digraph NetMeetingArchitecture {
+    graph [
+        rankdir=TB,
+        bgcolor="#F7FAFD",
+        fontname="DejaVu Sans",
+        fontsize=13,
+        fontcolor="#0F2C59",
+        pad=0.35,
+        nodesep=0.36,
+        ranksep=0.52,
+        splines=ortho,
+        label="Microsoft NetMeeting 3.01 (4.4.3399.0) — Clean-Room Decompilation & Modernization Architecture\n16 Standalone Win32 Binaries (5 EXEs + 11 DLLs, 50/50 Exact Export Parity)",
+        labelloc=t
+    ];
+
+    node [
+        shape=box,
+        style="rounded,filled",
+        fontname="DejaVu Sans",
+        fontsize=9.5,
+        margin="0.14,0.08",
+        penwidth=1.3
+    ];
+
+    edge [
+        color="#4A6B8A",
+        penwidth=1.2,
+        arrowsize=0.75
+    ];
+
+    subgraph cluster_launch {
+        label="Win32 Host Executables & T.120 Applets";
+        style="rounded,filled";
+        fillcolor="#EBF3FC";
+        color="#4B7BB6";
+        fontcolor="#103766";
+
+        conf [label="conf.exe\nCLSID_NmManager LocalServer32\nIInternalConfExe + Call UI", fillcolor="#D0E4FA", color="#2B6CB0"];
+        cb32 [label="cb32.exe\nChat Launcher", fillcolor="#FFFFFF", color="#4B7BB6"];
+        wb32 [label="wb32.exe\nWhiteboard Launcher", fillcolor="#FFFFFF", color="#4B7BB6"];
+        nmpgmgrp [label="nmpgmgrp.exe\nProgram Group\nShellLink Helper", fillcolor="#FFFFFF", color="#4B7BB6"];
+
+        nmchat [label="nmchat.dll (1/1)\nCreateAppletLoaderInterface\nT.120 Chat UI + PDU", fillcolor="#DDF4E8", color="#2F855A"];
+        nmwb [label="nmwb.dll (1/1)\nCreateAppletLoaderInterface\nT.126 GDI Whiteboard", fillcolor="#DDF4E8", color="#2F855A"];
+        nmft [label="nmft.dll (2/2)\nCreateAppletLoaderInterface\nFT_CreateInterface (T.127)", fillcolor="#DDF4E8", color="#2F855A"];
+        nmoldwb [label="nmoldwb.dll (3/3)\nInitWB / RunWB / TermWB\nLegacy T.126 Shim", fillcolor="#DDF4E8", color="#2F855A"];
+    }
+
+    subgraph cluster_mid {
+        label="COM / Shell Integration, Directory & Security";
+        style="rounded,filled";
+        fillcolor="#F2F0FC";
+        color="#6B5BB6";
+        fontcolor="#342670";
+
+        msconf [label="msconf.dll (9/9)\nCallToProtocolHandler\nNewMediaPhone / ConfLink", fillcolor="#E6E1FA", color="#553C9A"];
+        nmcom [label="nmcom.dll (2/2)\nDllGetClassObject\nActiveX / COM Manager", fillcolor="#E6E1FA", color="#553C9A"];
+        ils [label="ils.dll (4/4)\nLDAP / ILS Directory\nrtPerson Filter Queries", fillcolor="#E6E1FA", color="#553C9A"];
+        nmmkcert [label="nmmkcert.dll (2/2)\nNmMakeCert\nSelf-Signed X.509", fillcolor="#E6E1FA", color="#553C9A"];
+    }
+
+    subgraph cluster_rds {
+        label="Application Sharing & RDS (WDDM Seam — No mnmdd.sys)";
+        style="rounded,filled";
+        fillcolor="#FDEEEE";
+        color="#C53030";
+        fontcolor="#742A2A";
+
+        mnmsrvc [label="mnmsrvc.exe\nRemote Desktop Sharing\nWin32 Service Host", fillcolor="#FFFFFF", color="#C53030"];
+        nmasnt [label="nmasnt.dll (10/10)\nHOOK_Init / OSI_FunctionRequest\nPrintWindow / WDDM Fallback", fillcolor="#FED7D7", color="#C53030"];
+    }
+
+    subgraph cluster_t120 {
+        label="ITU-T T.120 Conferencing & Transport Core";
+        style="rounded,filled";
+        fillcolor="#FFF7E6";
+        color="#C07B1A";
+        fontcolor="#744210";
+
+        mst120 [label="mst120.dll (15/15)\nTPKT (RFC 1006) -> X.224\nMCS (T.125) + GCC (T.124)", fillcolor="#FEEBC8", color="#B7791F"];
+        mst123 [label="mst123.dll (1/1)\nT123_CreateTransportInterface\nT.123 Transport Layer", fillcolor="#FEEBC8", color="#B7791F"];
+    }
+
+    conf -> nmchat;
+    conf -> nmwb;
+    conf -> nmft;
+    cb32 -> nmchat;
+    wb32 -> nmoldwb;
+
+    nmchat -> msconf [style=invis];
+    nmwb -> nmcom [style=invis];
+    nmft -> ils [style=invis];
+    nmoldwb -> nmmkcert [style=invis];
+
+    conf -> msconf;
+    conf -> nmcom;
+    conf -> ils;
+    conf -> nmmkcert;
+    conf -> nmasnt;
+    mnmsrvc -> nmasnt;
+
+    nmchat -> mst120;
+    nmwb -> mst120;
+    nmft -> mst120;
+    nmoldwb -> mst120;
+    nmasnt -> mst120;
+    mst120 -> mst123;
+    nmpgmgrp -> nmmkcert [style=invis];
+    msconf -> mst120 [style=invis];
+    ils -> mst123 [style=invis];
+}

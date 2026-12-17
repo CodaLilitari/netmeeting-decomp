@@ -1,0 +1,5 @@
+LIBRARY nmoldwb
+EXPORTS
+    InitWB  @1
+    RunWB   @2
+    TermWB  @3
