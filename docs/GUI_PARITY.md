@@ -19,7 +19,15 @@ The target is the English 4.4.3399.0 client. A checked action has been exercised
 | Chat → Options | ☑ Sender fields, three message layouts, OK, Cancel and transcript retention | ☐ Cross-session preferences and exact preview metrics |
 | Chat → Options → Fonts | ☑ Native dialog, draft preview and styled sent text after switching layouts | ☐ Incoming private traffic and exact original default fonts |
 | About Chat | ☑ Dialog size, version and dismissal | ☐ Original text and spacing under native Windows themes |
-| Whiteboard | ☑ Pen, geometric shapes, marker, swatches and width | ☐ Selection, eraser, editable text, file and page commands, multi-user drawing |
+| Whiteboard canvas | ☑ Pen, shapes, highlighter, width, palette, resizing, scroll offsets and toolbar and status bar toggles | ☐ File and page commands, zoom and shared drawing |
+| Whiteboard selection and eraser | ☑ Hollow borders, Ctrl-click, drag selection and movement, individual erasure, Delete and Undelete | ☐ Original handle appearance, exact hit tolerances, copying objects and any additional selection gestures |
+| Whiteboard text | ☑ Create, reopen, change and cancel drafts, multiline text, native font and color effects | ☐ Exact editor geometry and original default fonts, text interchange and international input |
+
+## Repeat the Whiteboard checks
+
+1. Open **Ctrl+W**. Draw a hollow rectangle. Choose **Text**, click inside it, type two lines and press **Ctrl+Enter**. Reopen that text, type a change and cancel with **Esc**. The committed text should remain.
+2. Use **Selector** on the border. Ctrl-click the text and drag the border. Both objects should move. Choose **Eraser** and click only the border. The label should remain. Press **Ctrl+Z** to recover the border.
+3. Select all, press **Delete** and restore with **Ctrl+Z**. Hide and show the toolbar, scroll and resize. Click the label again with **Text** to check the editing position.
 
 ## Repeat the offline directory checks
 

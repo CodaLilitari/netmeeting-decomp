@@ -81,3 +81,18 @@ The following are static observations from the original `conf.exe`, using virtua
 - **Find Someone** is assembled at runtime. The title string is 9010. Code at `0x41EABE` requests an 800 × 600 initial rectangle when there is no saved placement. The original calls `LoadIconA` with group 190 at `0x41EAF8`. Its icon toolbar at `0x41EC04` through `0x41EC53` pairs delete, open, refresh and help with groups 196, 195, 192 and 191. The layout routine near `0x41F132` spaces 24-pixel buttons on 30-pixel centers and places the list 18 pixels from each side.
 - The source, query and first report list use 1011, 1021 and 1001. Strings 9002 and 9003 name the columns. Strings 9005, 9006 and 9009 identify History, Windows Address Book and Speed Dial. Strings 9011 through 9017 cover labels, buttons, tooltips and the secure-call checkbox. `conf.chm` topics `conf_call_uls.htm`, `def_directories.htm`, `conf_call.htm` and `conf_add_speeddial_bytyping.htm` describe directory selection, incoming history, direct calling and shortcuts.
 - The rebuild centers a resizable modal dialog and derives control heights from the current font. An offline sample list replaces system lookups. Selecting from the nested book returns to the call form for confirmation. SpeedDials remain in memory until exit. Server management, desktop saving and secure calls are disabled. These differences and the inferred transitions still need comparison with the original running client.
+
+### Whiteboard objects in English 4.4.3399.0
+
+The original `nmwb.dll` loads at `0x6A900000`. The following virtual addresses come from its resources and imports. They were read without starting the vendor applet.
+
+| Evidence | Behavior used in the rebuild |
+| --- | --- |
+| Menu 900 at `0x6A924130` and popups 138 and 139 at `0x6A9246D0` and `0x6A9248B0` | Edit, View and Tools order and mnemonics, tool commands 12544–12553, line widths 13313–13316, stacking 13844/13845, toolbar 13830 and status bar 13832 |
+| Accelerator table 140 at `0x6A9249D0` | Delete (13847), Ctrl+Z and Alt+Backspace (13848), Ctrl+A (40025), Ctrl+Delete (13825) |
+| Strings 13847 and 13848 at `0x6A92878C` and `0x6A9287C8` | Delete the selected graphic and restore the last deletion. The earlier rebuild’s Undo menu item removed the newest drawing. |
+| Calls at `0x6A915C25` and `0x6A90E5BF` | System font and color dialogs. The original sets `0x01000141` at `0x6A915BF8` for ChooseFontA and `CC_RGBINIT` at `0x6A90E5A6` for ChooseColorA. |
+
+The matching `nmwhiteb.chm` topics provide the interaction evidence. `conf_wb_move.htm` describes Ctrl-click to select multiple objects and border hits on unfilled shapes. `conf_wb_eraser.htm` distinguishes erasing a whole object from deleting characters with the Text tool. `conf_wb_text.htm` describes clicking to enter text and using Tools → Font. `conf_wb_toolbox.htm` gives the toolbox order.
+
+The selection frames, marquee behavior, hit tolerances, inline editor dimensions, Ctrl+Enter and Escape handling are local implementation choices. The rebuild treats a multi-object deletion or confirmed page clear as one recoverable batch. The exact original treatment of those cases remains unverified. Command IDs 412 through 414 identify the local editor and its accept and cancel actions. The original applet's file format, clipboard object format and network synchronization remain outside this pass.

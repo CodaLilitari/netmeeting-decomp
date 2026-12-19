@@ -14,7 +14,7 @@ Automated parity checker: `tools/check_export_parity.py` (**50/50 exact ordinal+
 | `msconf.dll` | 39,571 | 9 | **Decompiled & Building** | 9/9 exact ordinal export parity + `callto:` / `.cnf` parser + `DllGetVersion` (`4.4.3399`) |
 | `nmcom.dll` | 53,448 | 2 | **Decompiled & Building** | 2/2 exact ordinal export parity (`@2 DllGetClassObject`, `@3 DllCanUnloadNow`) |
 | `nmchat.dll` | 34,713 | 1 | **Decompiled & Building** | 1/1 exact export parity (`@1 CreateAppletLoaderInterface`) + Win32 Chat with message layouts, category fonts and local UTF-16LE PDU |
-| `nmwb.dll` | 130,071 | 1 | **Decompiled & Building** | 1/1 exact export parity (`@1 CreateAppletLoaderInterface`) + local Win32 GDI Whiteboard with independent pen and highlighter settings |
+| `nmwb.dll` | 130,071 | 1 | **Decompiled & Building** | 1/1 exact export parity (`@1 CreateAppletLoaderInterface`) + local GDI Whiteboard with selection, layer ordering, editable text, eraser, Undelete and separate pen and marker settings |
 | `nmft.dll` | 63,908 | 2 | **Decompiled & Building** | 2/2 exact export parity (`@1 CreateAppletLoaderInterface`, `@2 FT_CreateInterface`) |
 | `nmoldwb.dll` | 95,430 | 3 | **Decompiled & Building** | 3/3 exact export parity (`@1 InitWB`, `@2 RunWB`, `@3 TermWB`) |
 | `mst123.dll` | 34,651 | 1 | **Decompiled & Building** | 1/1 exact export parity (`@1 T123_CreateTransportInterface`) |

@@ -28,7 +28,7 @@ Live captures of our clean-room rebuilt Win32 binaries running under Wine 10 + X
 |---|---|
 | ![NetMeeting 3.01 Main Window](docs/screenshots/netmeeting-main.png) | ![NetMeeting 3.01 Chat and Whiteboard Applets](docs/screenshots/netmeeting-chat-whiteboard.png) |
 
-The rebuilt main window follows the 3.01 call bar, video pane, participant list and applet strip. Choose **Call → Directory** to find a local example, or press **Ctrl+N** and enter `127.0.0.1`. **Call → Create SpeedDial** adds a shortcut for this session. [Follow the offline call walkthrough](docs/SCREENSHOTS.md#find-someone-and-create-speeddial). **Ctrl+T** opens Chat and **Ctrl+W** opens Whiteboard. See [visual references, optional local artwork and verification](docs/SCREENSHOTS.md) for the original file requirements and remaining gaps.
+The rebuilt main window follows the 3.01 call bar, video pane, participant list and applet strip. Choose **Call → Directory** to find a local example, or press **Ctrl+N** and enter `127.0.0.1`. **Call → Create SpeedDial** adds a shortcut for this session. [Follow the offline call walkthrough](docs/SCREENSHOTS.md#find-someone-and-create-speeddial). **Ctrl+T** opens Chat and **Ctrl+W** opens Whiteboard. [Edit text, move objects together and restore a deletion](docs/SCREENSHOTS.md#whiteboard-object-editing). See [visual references, optional local artwork and verification](docs/SCREENSHOTS.md) for the original file requirements and remaining gaps.
 
 ![NetMeeting 3.01 Clean-Room Architecture](docs/screenshots/architecture-graph.png)
 

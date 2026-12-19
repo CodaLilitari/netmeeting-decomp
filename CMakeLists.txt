@@ -77,7 +77,7 @@ if(WIN32)
 
     add_library(nmwb SHARED src/nmwb/nmwb.cpp src/nmwb/nmwb.def)
     target_include_directories(nmwb PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-    target_link_libraries(nmwb PRIVATE comctl32 user32 gdi32 advapi32 msimg32)
+    target_link_libraries(nmwb PRIVATE comctl32 comdlg32 user32 gdi32 advapi32 msimg32)
 
     add_library(nmft SHARED src/nmft/nmft.cpp src/nmft/nmft.def)
     target_link_libraries(nmft PRIVATE kernel32)
@@ -117,6 +117,9 @@ else()
     )
     target_link_libraries(test_netmeeting_core PRIVATE nm_t120 Threads::Threads)
     add_test(NAME test_netmeeting_core COMMAND test_netmeeting_core)
+    add_executable(test_wb_geometry tests/test_wb_geometry.cpp)
+    target_include_directories(test_wb_geometry PRIVATE src/nmwb)
+    add_test(NAME test_wb_geometry COMMAND test_wb_geometry)
 endif()
 
 # Optional interactive regression fixture. No original media required.

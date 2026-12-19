@@ -41,11 +41,97 @@ std::string Text(HWND wnd) {
 #define CHECK(condition) do { if (!(condition)) { \
     std::fprintf(stderr,"Check failed at %d: %s\n",__LINE__,#condition); return false; } } while (false)
 
+bool VerifyWhiteboard(HWND board) {
+    // Original menu 900 and accelerators 140. All actions target child windows
+    // of the rebuilt program and avoid the desktop, clipboard and file dialogs.
+    auto command = [&](int id) { SendMessageA(board,WM_COMMAND,id,0); };
+    auto drag = [&](int x,int y,int endX,int endY,bool ctrl=false) {
+        int keys = ctrl ? MK_CONTROL : 0;
+        SendMessageA(board,WM_LBUTTONDOWN,MK_LBUTTON | keys,MAKELPARAM(x,y));
+        SendMessageA(board,WM_MOUSEMOVE,MK_LBUTTON | keys,MAKELPARAM(endX,endY));
+        SendMessageA(board,WM_LBUTTONUP,keys,MAKELPARAM(endX,endY));
+    };
+    auto click = [&](int x,int y) { drag(x,y,x,y); };
+    command(12550); // hollow rectangle
+    drag(280,175,90,44);
+    command(12546);
+    click(138,90);
+    HWND edit = GetDlgItem(board,412);
+    CHECK(edit && IsWindowVisible(edit));
+    SendMessageA(edit,WM_SETTEXT,0,reinterpret_cast<LPARAM>("Whiteboard"));
+    RECT window{};
+    GetWindowRect(board,&window);
+    SetWindowPos(board,nullptr,0,0,488,400,SWP_NOMOVE | SWP_NOZORDER);
+    CHECK(GetDlgItem(board,412)==edit && Text(edit)=="Whiteboard");
+    command(413); // accept inline edit
+    CHECK(!GetDlgItem(board,412));
+    command(12544);
+    click(210,145); // empty interior
+    SendMessageA(board,WM_KEYDOWN,VK_DELETE,0);
+    click(90,110);
+    command(13844); // bring the outline in front of the text
+    drag(146,96,146,96,true);
+    drag(90,95,119,124);
+    command(12546);
+    click(148,96);
+    CHECK(GetDlgItem(board,412) && Text(GetDlgItem(board,412)).empty());
+    command(414); // cancel
+    click(175,125);
+    edit = GetDlgItem(board,412);
+    CHECK(edit && Text(edit)=="Whiteboard");
+    SendMessageA(edit,WM_SETTEXT,0,reinterpret_cast<LPARAM>("Draft"));
+    SendMessageA(edit,WM_KEYDOWN,VK_ESCAPE,0);
+    CHECK(!GetDlgItem(board,412));
+    command(12545);
+    click(119,146);
+    command(12546);
+    click(175,125);
+    CHECK(Text(GetDlgItem(board,412))=="Whiteboard");
+    SendMessageA(GetDlgItem(board,412),WM_SETTEXT,0,reinterpret_cast<LPARAM>("Updated"));
+    command(413);
+    command(13848); // restore only the erased outline
+    command(12544);
+    click(119,146);
+    drag(175,125,175,125,true);
+    drag(119,146,98,120);
+    command(12546);
+    click(151,99);
+    CHECK(Text(GetDlgItem(board,412))=="Updated");
+    command(414);
+    command(40025);
+    SendMessageA(board,WM_KEYDOWN,VK_DELETE,0);
+    command(12546);
+    click(151,99);
+    CHECK(GetDlgItem(board,412) && Text(GetDlgItem(board,412)).empty());
+    command(414);
+    command(13848);
+    command(12546);
+    click(151,99);
+    CHECK(Text(GetDlgItem(board,412))=="Updated");
+    command(414);
+    command(13830); // hide Tool Bar
+    click(99,99);
+    CHECK(Text(GetDlgItem(board,412))=="Updated");
+    command(414);
+    command(13832); // hide Status Bar
+    SendMessageA(board,WM_HSCROLL,SB_LINERIGHT,reinterpret_cast<LPARAM>(GetDlgItem(board,410)));
+    click(83,99);
+    CHECK(Text(GetDlgItem(board,412))=="Updated");
+    command(414);
+    SendMessageA(board,WM_HSCROLL,SB_LINELEFT,reinterpret_cast<LPARAM>(GetDlgItem(board,410)));
+    command(13832);
+    command(13830);
+    command(12548); // return to Pen
+    SetWindowPos(board,nullptr,0,0,window.right-window.left,window.bottom-window.top,SWP_NOMOVE | SWP_NOZORDER);
+    return true;
+}
+
 bool Verify(DWORD thread, bool artwork) {
     HWND main = WaitFor(thread,"MPWClass");
     HWND chat = WaitFor(thread,"NmT120ChatClass");
     HWND board = WaitFor(thread,"NmT126WhiteboardClass");
     CHECK(main && chat && board);
+    CHECK(VerifyWhiteboard(board));
     HWND list = GetDlgItem(main,1005), log = GetDlgItem(main,1006);
     CHECK(Text(main)=="NetMeeting - Not in a Call");
     CHECK(Text(chat)=="Chat - Not in a call");

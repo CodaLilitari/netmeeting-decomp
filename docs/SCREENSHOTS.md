@@ -51,10 +51,30 @@ From **Ctrl+N → Place A Call**, the book returns a draft address and selects *
 ![Typed Chat message and two shapes drawn with Whiteboard](screenshots/netmeeting-chat-whiteboard.png)
 
 - **Ctrl+T** opens Chat. The message editor supports Enter to send and Shift+Enter for a new line. Message display uses the local T.120 PDU encode/decode path. With the demo inactive, typed messages appear as local previews.
-- **Ctrl+W** opens Whiteboard. The two-column toolbox supports pen, highlighter, line, hollow and filled rectangles and ellipses. The palette, four pen widths, scroll bars, Undo and Clear Page work locally. The highlighter starts in yellow. The width buttons and color swatches change the selected tool. Switching between marker and pen restores each tool’s settings. A GDI mask preserves dark pen strokes under a highlight.
+- **Ctrl+W** opens Whiteboard. The two-column toolbox supports pen, highlighter, line, hollow and filled rectangles and ellipses. The palette, four pen widths, scroll bars, Undelete and Clear Page work locally. The highlighter starts in yellow. The width buttons and color swatches change the selected tool. Switching between marker and pen restores each tool’s settings. A GDI mask preserves dark pen strokes under a highlight.
 - `conf.exe --applets` opens both applets at startup. Add `--demo` to run the loopback handshake and show sample content. Ordinary launches start with an empty document and transcript.
 
 ![Two marker colors and widths crossing dark pen strokes](screenshots/netmeeting-whiteboard-highlight.png)
+
+### Whiteboard object editing
+
+Press **Ctrl+W** in NetMeeting. Choose a drawing tool from the two-column toolbox or the **Tools** menu. Draw a rectangle around a label to try these controls.
+
+| Move a group | Erase one object |
+| --- | --- |
+| ![Selected text, line and frame after moving together](screenshots/netmeeting-whiteboard-selected.png) | ![Only the line removed with the eraser](screenshots/netmeeting-whiteboard-erased.png) |
+
+- **Selector** moves drawings and text. Click the border of a hollow shape. Hold **Ctrl** and click to add or remove an object from the selection. Drag from empty paper to enclose several objects, or press **Ctrl+A** to select all. Drag a selected object to move the group. Press **Esc** to cancel a drag.
+- **Eraser** removes the object you click. **Delete** removes the selection. **Edit → Undelete** or **Ctrl+Z** restores the last deletion. This build restores a group or cleared page in one step.
+- **Edit → Bring to Front** and **Send to Back** change which object is on top. The right-click menu also offers these commands. **View → Tool Bar** and **Status Bar** independently change the space available for the page.
+
+| Change a label | Finish editing |
+| --- | --- |
+| ![Reopening an existing text object for editing](screenshots/netmeeting-whiteboard-editing.png) | ![Updated text after restoring the line](screenshots/netmeeting-whiteboard-edited.png) |
+
+Choose **Text**, then click blank paper to type or click existing text to edit it. **Enter** adds a line. **Ctrl+Enter**, another click on the paper or selecting a new tool commits the block. **Esc** cancels the draft. **Tools → Font** sets the face, size, style and color for the block. Text uses a native Windows edit control. Clipboard commands apply inside that editor. Copying shapes, grabbing the desktop, file operations, multiple pages and remote drawing remain unavailable.
+
+The pictures use built-in artwork and 16-point bold DejaVu Sans. See [the 3.01 menu and help evidence](REVERSE_ENGINEERING.md#whiteboard-objects-in-english-4433990) for the original commands and reconstruction choices.
 
 ### Chat display controls
 
@@ -117,6 +137,8 @@ unset NETMEETING_ARTWORK_DIR
 timeout 90s xvfb-run -a wine64 "$work/win/test_netmeeting_gui.exe"
 ```
 
+The portable `test_wb_geometry` checks line endpoints, zero-length segments, filled and hollow shapes, reversed drawing direction and selection bounds. The Win32 fixture also enters and revises Whiteboard text, resizes the window, moves multiple objects, erases and restores an outline, and checks text positions after scrolling with the toolbar hidden. These additions were exercised under Wine 10 on an isolated 1024 × 800 desktop at 96 DPI.
+
 The GUI test starts its sibling rebuilt `conf.exe`, checks the idle state, panel switching, resize geometry, Data Only, About, nested directory selection and cancellation, search, refresh, directory resizing, session SpeedDial, in-call lockout, Meeting Properties, loopback call, participant count, Chat round trip, Chat Options, opening and cancelling all four system font dialogs when available, transcript retention, cancellation, About Chat and hang-up transitions. With a matching original host configured, add `--expect-artwork` to the test command. With mismatched files, run without that argument to check fallback.
 
 In a separate Wine 10 run with built-in art (1024 x 800, 96 DPI), Ctrl+N opened the call form. A name prefix, F5, mouse resizing and a double-click selected a local entry. Enter confirmed the form. After hanging up, Alt+C then S created a SpeedDial and Alt+C then D opened the list. Enter started the second local call. Both the call form and the shortcut editor rejected an example.invalid address and returned to idle after cancellation.
@@ -142,5 +164,7 @@ The MinGW-w64 x86 tests passed on isolated desktops in Windows 11 Pro build 2630
 The [NetMeeting GUI fixture](../tests/test_netmeeting_gui.cpp) ran the rebuilt host, Chat and Whiteboard with built-in drawings. It verified panel changes, window resizing, directory selection, draft cancellation, local calls, participant counts, applet captions, Meeting Properties, hang-up and a session SpeedDial. No system address book or remote host was involved.
 
 Build `test_netmeeting_gui` and run `test_netmeeting_gui.exe` beside the rebuilt host and applets with `NETMEETING_ARTWORK_DIR` unset. The test starts the host on the same desktop as the fixture.
+
+The expanded `test_netmeeting_gui.exe` also passed on Windows 11 with built-in artwork. Whiteboard checks included resizing, editing text, moving selected objects, erasing one outline while preserving the other object, Undelete and hit testing after hiding the toolbar and scrolling.
 
 These checks drive controls with window messages. The gallery still shows Wine. A native visual comparison, physical keyboard and mouse tests, the system file picker and high DPI remain open.
