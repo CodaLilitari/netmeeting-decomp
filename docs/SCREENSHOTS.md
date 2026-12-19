@@ -40,11 +40,21 @@ Use `127.0.0.1`, `localhost` or `callto:127.0.0.1+type=ip` for the existing WinS
 - **Ctrl+W** opens Whiteboard. The two-column toolbox supports pen, highlighter, line, hollow and filled rectangles and ellipses. The palette, four pen widths, scroll bars, Undo and Clear Page work locally. The highlighter draws an opaque yellow stroke.
 - `conf.exe --applets` opens both applets at startup. Add `--demo` to run the loopback handshake and show sample content. Ordinary launches start with an empty document and transcript.
 
+### Chat display controls
+
+| Chat → View → Options | Chat → Help → About Chat |
+| --- | --- |
+| ![Information display and three message formats](screenshots/netmeeting-chat-options.png) | ![Chat version and local preview information](screenshots/netmeeting-chat-about.png) |
+
+**Options** controls the sender name, local date and time shown on new messages. Pick a single line with horizontal scrolling, wrapping next to the information, or wrapping below it. **OK** keeps the transcript and applies the new choices for this Chat window. **Cancel** leaves the current settings alone. The four font selectors remain unavailable.
+
+The 3.01 `nmchat.dll` resource table identifies **Options** as dialog 108 (274 × 279 dialog units) and **About Chat** as dialog 103 (210 × 81). The original format previews reference icon groups 237, 236 and 235 in order. **About Chat** references icon 105. The original `nmchat.chm` topics `conf_chat_info_display_option.htm` and `conf_chat_msg_format_option.htm` describe the settings and the horizontal scroll bar. Native edit controls and a local clock provide this implementation's display behavior.
+
 ## Reference points and limits
 
 The main window follows [Prentice Hall, 2001, figures 2.15–2.16](https://kahedu.edu.in/naac/C-3/Additional%20documents/E-content/2949.pdf#page=62). The 250 × 474 screenshot informed a 244 × 433 client area at 96 DPI. The title bar, borders, fonts and menu height follow the system theme. Measurements of the local 4.4.3399.0 dialog resource 1400 confirmed a 204 × 106 dialog-unit template. The [UNIKOM NetMeeting examples, pages 38–41](https://repository.unikom.ac.id/35282/1/1-Konsep%20Dasar%20Jaringan%20Komputer-Materi.pdf#page=41) show a 326 × 314 Chat and a 563 × 408 Whiteboard. The application uses those initial outer dimensions and resizes the controls.
 
-The original 3.01 `conf.exe` dialogs 152 and 143 establish the About and Meeting Properties layouts at 236 × 158 and 228 × 211 dialog units. Their wording reflects this implementation's local-only behavior. The bundled `conf.chm` topics `conf_call_find_ip.htm` and `conf_change_securitysett.htm` describe the address display and the Data Only command. The precise layout after switching to Data Only is inferred.
+The original 3.01 `conf.exe` dialogs 152 and 143 establish the About and Meeting Properties layouts at 236 × 158 and 228 × 211 dialog units. About uses icon group 2 and endpoint control 1018. Meeting Properties uses group 90 and meeting-name control 1177. Their wording reflects this implementation's local-only behavior. The bundled `conf.chm` topics `conf_call_find_ip.htm` and `conf_change_securitysett.htm` describe the address display and the Data Only command. The precise layout after switching to Data Only is inferred.
 
 This is a partial reconstruction. Full directory lookup, hosting, secure or remote calls, media capture, program sharing, file transfer and multi-user delivery remain unavailable. Audio checkboxes store UI state only. Some menu items, drawing tools, file operations and page controls remain unavailable. The additional artwork chooser, Activity Log and explicit loopback indications are project-specific. Native Windows themes and high-DPI settings have not been tested.
 
@@ -64,7 +74,7 @@ The host and each applet independently check the file name and SHA-256 on launch
 | Original file | Resource use | Accepted SHA-256 |
 | --- | --- | --- |
 | `conf.exe` | Splash, main toolbar and icon | `56394e6f1598a92f392819dbf59386b0549d24ef8e08dcc6a42de59dd68e82e4` |
-| `nmchat.dll` | Send button and icon | `3f808d069a6430d2b57538b7d414685ccc01b6b590c08a9539bc9c25ff5e2057` |
+| `nmchat.dll` | Send button, Chat icon and message-format previews | `3f808d069a6430d2b57538b7d414685ccc01b6b590c08a9539bc9c25ff5e2057` |
 | `nmwb.dll` | Toolbox strip and icon | `bf7415a4943a15c4827514934bb001d86001dec47081181c360894ec48b345ea` |
 
 ## Verification
@@ -85,7 +95,7 @@ unset NETMEETING_ARTWORK_DIR
 timeout 90s xvfb-run -a wine64 "$work/win/test_netmeeting_gui.exe"
 ```
 
-The GUI test starts its sibling rebuilt `conf.exe`, checks the idle state, panel switching, resize geometry, Data Only, About, dialog cancellation, Meeting Properties, loopback call, participant count, Chat round trip and hang-up transitions. With a matching original host configured, add `--expect-artwork` to the test command. With mismatched files, run without that argument to check fallback.
+The GUI test starts its sibling rebuilt `conf.exe`, checks the idle state, panel switching, resize geometry, Data Only, About, dialog cancellation, Meeting Properties, loopback call, participant count, Chat round trip, Chat Options, transcript retention, cancellation, About Chat and hang-up transitions. With a matching original host configured, add `--expect-artwork` to the test command. With mismatched files, run without that argument to check fallback.
 
 On Wine 10 these checks passed with no configured artwork, with matching files, and with same-named mismatched files. A separate Wine run tested direct file-path entry, mismatched and matching originals, saved choices across launches, the built-in override, menu changes and Decide later. Removing only the test copy of nmwb.dll reopened setup and named the missing file on retry. Restoring it allowed the same dialog to accept the selection. The recovered choice persisted across restart. Reset returned to a blank first launch. These runs used direct path entry. An in-memory comparison found matching colored pixels on the splash, the Whiteboard launch button, the Chat send button and the pen icon with originals enabled. These samples do not establish full pixel parity.
 

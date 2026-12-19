@@ -14,6 +14,7 @@
 #include "mcs_gcc.h"
 #include "nm_ui.h"
 #include "nm_artwork.h"
+#include "resource.h"
 
 namespace {
 
@@ -29,6 +30,123 @@ constexpr int kIdcLblMsg     = 306;
 constexpr int kIdcLblTo      = 307;
 
 HINSTANCE g_hInst = NULL;
+
+// Original nmchat.dll dialogs 103 and 108. Preferences are local to this
+// applet instance. Message content and wire encoding are unchanged.
+struct ChatDisplay {
+    bool name = true, date = false, time = false;
+    int format = IDC_BELOW;
+};
+ChatDisplay g_display;
+HICON g_chatIcon{};
+HICON g_formatIcons[3]{};
+
+void ChatLayout(HWND hwnd);
+
+std::string DisplayLine(const std::string &sender, const std::string &body) {
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+    std::string info;
+    auto append = [&](const std::string &part) {
+        if (!info.empty()) info += " ";
+        info += part;
+    };
+    char text[128]{};
+    if (g_display.name) append(sender);
+    if (g_display.date && GetDateFormatA(LOCALE_USER_DEFAULT,DATE_SHORTDATE,&now,nullptr,text,sizeof(text)))
+        append(text);
+    if (g_display.time && GetTimeFormatA(LOCALE_USER_DEFAULT,0,&now,nullptr,text,sizeof(text)))
+        append(text);
+    std::string message = body;
+    if (g_display.format==IDC_ONE_LINE) {
+        size_t split;
+        while ((split = message.find("\r\n")) != std::string::npos) message.replace(split,2," ");
+        for (char &c : message) if (c=='\n' || c=='\r') c=' ';
+    }
+    if (info.empty()) return message;
+    return info + (g_display.format==IDC_BELOW ? "\r\n        " : "  ") + message;
+}
+
+// The standard edit control chooses its wrapping behavior at creation.
+bool MakeTranscript(HWND owner, bool oneLine) {
+    HWND previous = GetDlgItem(owner,kIdcTranscript);
+    DWORD style = WS_CHILD | WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY;
+    if (oneLine) style |= WS_HSCROLL | ES_AUTOHSCROLL;
+    HWND edit = CreateWindowExA(WS_EX_CLIENTEDGE,"EDIT","",style,0,0,0,0,owner,nullptr,g_hInst,nullptr);
+    if (!edit) return false;
+    if (previous) {
+        std::string history(GetWindowTextLengthA(previous)+1,'\0');
+        GetWindowTextA(previous,history.data(),static_cast<int>(history.size()));
+        SetWindowTextA(edit,history.c_str());
+        DestroyWindow(previous);
+    }
+    SetWindowLongPtrA(edit,GWLP_ID,kIdcTranscript);
+    SendMessageA(edit,WM_SETFONT,reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)),FALSE);
+    ShowWindow(edit,SW_SHOW);
+    if (previous) {
+        ChatLayout(owner);
+        SendMessageA(edit,EM_SETSEL,-1,-1);
+        SendMessageA(edit,EM_SCROLLCARET,0,0);
+    }
+    return true;
+}
+
+void FormatPreview(const DRAWITEMSTRUCT &item, int index) {
+    HDC dc = item.hDC;
+    RECT r = item.rcItem;
+    FillRect(dc,&r,GetSysColorBrush(COLOR_BTNFACE));
+    if (g_formatIcons[index]) {
+        DrawIconEx(dc,r.left,r.top,g_formatIcons[index],r.right-r.left,r.bottom-r.top,0,nullptr,DI_NORMAL);
+        return;
+    }
+    InflateRect(&r,-1,-3);
+    FillRect(dc,&r,GetSysColorBrush(COLOR_WINDOW));
+    FrameRect(dc,&r,GetSysColorBrush(COLOR_BTNSHADOW));
+    RECT name{r.left+3,r.top+5,r.left+10,r.top+7};
+    FillRect(dc,&name,GetSysColorBrush(COLOR_HIGHLIGHT));
+    for (int i=0; i<(index==0 ? 1 : 2); ++i) {
+        int y = r.top+5+4*i+(index==2 ? 4 : 0);
+        RECT line{index==2 ? r.left+7 : (i ? r.left+3 : r.left+12),y,r.right-3-3*i,y+1};
+        FillRect(dc,&line,GetSysColorBrush(COLOR_WINDOWTEXT));
+    }
+}
+
+INT_PTR CALLBACK ChatDialog(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg==WM_INITDIALOG) {
+        if (GetDlgItem(dlg,IDC_CHAT_ICON)) {
+            SendDlgItemMessageA(dlg,IDC_CHAT_ICON,STM_SETICON,reinterpret_cast<WPARAM>(g_chatIcon),0);
+        } else {
+            CheckDlgButton(dlg,IDC_SHOW_NAME,g_display.name);
+            CheckDlgButton(dlg,IDC_SHOW_DATE,g_display.date);
+            CheckDlgButton(dlg,IDC_SHOW_TIME,g_display.time);
+            CheckRadioButton(dlg,IDC_ONE_LINE,IDC_BELOW,g_display.format);
+        }
+        return TRUE;
+    }
+    if (msg==WM_DRAWITEM && wp>=IDC_PREVIEW_ONE && wp<=IDC_PREVIEW_BELOW) {
+        FormatPreview(*reinterpret_cast<DRAWITEMSTRUCT *>(lp),static_cast<int>(wp)-IDC_PREVIEW_ONE);
+        return TRUE;
+    }
+    if (msg==WM_COMMAND && (LOWORD(wp)==IDOK || LOWORD(wp)==IDCANCEL)) {
+        if (LOWORD(wp)==IDOK && GetDlgItem(dlg,IDC_SHOW_NAME)) {
+            int next = IsDlgButtonChecked(dlg,IDC_ONE_LINE) ? IDC_ONE_LINE :
+                       IsDlgButtonChecked(dlg,IDC_NEXT_TO) ? IDC_NEXT_TO : IDC_BELOW;
+            if ((next==IDC_ONE_LINE)!=(g_display.format==IDC_ONE_LINE) &&
+                !MakeTranscript(GetParent(dlg),next==IDC_ONE_LINE)) {
+                MessageBoxA(dlg,"Unable to change the message layout.","Chat",MB_ICONWARNING);
+                return TRUE;
+            }
+            g_display.name = IsDlgButtonChecked(dlg,IDC_SHOW_NAME)==BST_CHECKED;
+            g_display.date = IsDlgButtonChecked(dlg,IDC_SHOW_DATE)==BST_CHECKED;
+            g_display.time = IsDlgButtonChecked(dlg,IDC_SHOW_TIME)==BST_CHECKED;
+            g_display.format = next;
+        }
+        EndDialog(dlg,LOWORD(wp));
+        return TRUE;
+    }
+    return FALSE;
+}
+
 
 void AppendTranscript(HWND hwnd, const std::string &line) {
     HWND hEdit = GetDlgItem(hwnd, kIdcTranscript);
@@ -65,7 +183,7 @@ HMENU BuildChatMenu() {
     HMENU view = add("&View");
     AppendMenuA(view,MF_CHECKED,401,"&Status Bar");
     AppendMenuA(view,MF_GRAYED,0,"&Edit Window");
-    AppendMenuA(view,MF_GRAYED,0,"&Options...");
+    AppendMenuA(view,MF_STRING,IDM_CHAT_OPTIONS,"&Options...");
     AppendMenuA(add("&Help"),MF_STRING,501,"&About Chat");
     return menu;
 }
@@ -113,8 +231,8 @@ LRESULT CALLBACK ChatWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                 SendMessageA(h,WM_SETFONT,reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)),FALSE);
                 return h;
             };
-            child(kIdcTranscript,"EDIT","",WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL |
-                  ES_READONLY,WS_EX_CLIENTEDGE);
+            g_display = {};
+            if (!MakeTranscript(hwnd,false)) return -1;
             child(kIdcLblMsg,"STATIC","&Message:",0);
             edit = child(kIdcMessage,"EDIT","",WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN,WS_EX_CLIENTEDGE);
             SendMessageA(edit,EM_SETLIMITTEXT,511,0);
@@ -141,7 +259,7 @@ LRESULT CALLBACK ChatWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                 SetWindowLongPtrA(hwnd,GWLP_USERDATA,1);
                 auto wire = nm::t120::encode_nm_chat_pdu({1001,0,"Welcome to the RetroLAN loopback demo."});
                 nm::t120::ChatMessagePdu m{};
-                if (nm::t120::decode_nm_chat_pdu(wire,m)) AppendTranscript(hwnd,"Vespera\r\n        " + m.textUtf8);
+                if (nm::t120::decode_nm_chat_pdu(wire,m)) AppendTranscript(hwnd,DisplayLine("Vespera",m.textUtf8));
             }
             return 0;
         case WM_SIZE:
@@ -175,7 +293,7 @@ LRESULT CALLBACK ChatWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                     if (nm::t120::decode_nm_chat_pdu(wire,decoded)) {
                         std::string name = privateChat ? "Vespera (to Darkahn)" : "Vespera";
                         if (SendMessageA(to,CB_GETCOUNT,0,0)==1) name += " (local preview)";
-                        AppendTranscript(hwnd,name + "\r\n        " + decoded.textUtf8);
+                        AppendTranscript(hwnd,DisplayLine(name,decoded.textUtf8));
                         SetWindowTextA(edit,"");
                     }
                     SetFocus(edit);
@@ -193,13 +311,21 @@ LRESULT CALLBACK ChatWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                     ChatLayout(hwnd);
                     return 0;
                 }
+                case IDM_CHAT_OPTIONS:
+                    DialogBoxParamA(g_hInst,MAKEINTRESOURCEA(IDD_CHAT_OPTIONS),hwnd,ChatDialog,0);
+                    return 0;
                 case 501:
-                    MessageBoxA(hwnd,"NetMeeting Chat\nLocal PDU preview only.","About Chat",MB_ICONINFORMATION);
+                    DialogBoxParamA(g_hInst,MAKEINTRESOURCEA(IDD_CHAT_ABOUT),hwnd,ChatDialog,0);
                     return 0;
             }
             break;
         case WM_DESTROY:
             if (g_strip) { DeleteObject(g_strip); g_strip = nullptr; }
+            if (g_chatIcon) { DestroyIcon(g_chatIcon); g_chatIcon = nullptr; }
+            for (auto &icon : g_formatIcons) {
+                if (icon) DestroyIcon(icon);
+                icon = nullptr;
+            }
             DestroyIcon(reinterpret_cast<HICON>(SendMessageA(hwnd,WM_SETICON,ICON_SMALL,0)));
             return 0;
     }
@@ -255,6 +381,9 @@ public:
         if (hwnd_) {
             nm::art::Resources art(nm::art::chat);
             g_strip = art.Bitmap(270);
+            g_chatIcon = art.Icon(105,32);
+            if (!g_chatIcon) g_chatIcon = nm::ui::SmallIcon(nm::ui::Symbol::Chat);
+            for (int i=0;i<3;++i) g_formatIcons[i] = art.Icon(237-i,32);
             HICON icon = art.Icon(105);
             if (!icon) icon = nm::ui::SmallIcon(nm::ui::Symbol::Chat);
             SendMessageA(hwnd_,WM_SETICON,ICON_SMALL,reinterpret_cast<LPARAM>(icon));

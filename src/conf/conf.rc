@@ -36,8 +36,8 @@ FONT 8, "MS Sans Serif"
 BEGIN
     CONTROL "", IDC_APP_ICON, "Static", SS_ICON | SS_CENTERIMAGE, 6, 7, 20, 20
     LTEXT "Windows NetMeeting", -1, 38, 14, 170, 8
-    LTEXT "Version 3.01 (4.4.3399.0)", -1, 39, 26, 170, 8
-    LTEXT "Independent reconstruction by the NetMeeting Preservation Project.", -1, 39, 38, 190, 20
+    LTEXT "Version 3.01 (4.4.3399.0)", 1052, 39, 26, 170, 8
+    LTEXT "Independent reconstruction by the NetMeeting Preservation Project.", -1, 39, 38, 190, 16
     LTEXT "This build supports local loopback calls only.", -1, 39, 61, 190, 16
     LTEXT "", IDC_ART_STATE, 39, 83, 190, 48
     LTEXT "IP Addresses:", -1, 7, 135, 52, 10
@@ -50,7 +50,7 @@ STYLE DS_MODALFRAME | DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMEN
 CAPTION "Meeting Properties"
 FONT 8, "MS Sans Serif"
 BEGIN
-    CONTROL "", IDC_APP_ICON, "Static", SS_ICON | SS_CENTERIMAGE, 7, 7, 20, 20
+    CONTROL "", IDC_APP_ICON, "Static", SS_ICON | SS_CENTERIMAGE, 6, 7, 20, 20
     LTEXT "These settings describe the local loopback demonstration. Other computers cannot join this meeting.", -1, 39, 7, 180, 32
     GROUPBOX "Meeting Settings", -1, 7, 44, 212, 78
     LTEXT "Meeting &Name:", -1, 14, 58, 80, 8
@@ -58,7 +58,7 @@ BEGIN
     LTEXT "Security for data calls is unavailable.", -1, 14, 77, 180, 10
     LTEXT "Incoming calls are unavailable.", -1, 14, 91, 199, 10
     LTEXT "Outgoing calls use 127.0.0.1 only.", -1, 14, 105, 199, 10
-    GROUPBOX "Meeting Tools", -1, 7, 129, 212, 52
+    GROUPBOX "Meeting Tools", -1, 7, 129, 212, 55
     LTEXT "Tools available locally", -1, 14, 141, 199, 8
     LTEXT "Sharing", -1, 14, 153, 96, 10, WS_DISABLED
     LTEXT "Whiteboard", -1, 14, 167, 96, 10

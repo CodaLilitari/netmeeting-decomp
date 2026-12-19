@@ -1,0 +1,45 @@
+#include <windows.h>
+#include "resource.h"
+
+// Dialog units and control IDs measured from NetMeeting 3.01 nmchat.dll.
+IDD_CHAT_ABOUT DIALOGEX 0, 0, 210, 81
+STYLE DS_MODALFRAME | DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "About Chat"
+FONT 8, "MS Sans Serif"
+BEGIN
+    CONTROL "", IDC_CHAT_ICON, "Static", SS_ICON | SS_CENTERIMAGE, 6, 7, 18, 20
+    LTEXT "Chat", -1, 39, 7, 164, 10
+    LTEXT "Windows NetMeeting", -1, 39, 19, 164, 10
+    LTEXT "Version 3.01 (4.4.3399.0)", 1002, 39, 31, 164, 10
+    LTEXT "Reconstruction with local chat preview", -1, 39, 43, 164, 10
+    DEFPUSHBUTTON "OK", IDOK, 80, 60, 50, 14
+END
+
+IDD_CHAT_OPTIONS DIALOGEX 0, 0, 274, 279
+STYLE DS_MODALFRAME | DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Options"
+FONT 8, "MS Sans Serif"
+BEGIN
+    GROUPBOX "Information display", 405, 7, 7, 260, 54
+    AUTOCHECKBOX "Person's &name", IDC_SHOW_NAME, 14, 20, 60, 10
+    AUTOCHECKBOX "&Date", IDC_SHOW_DATE, 14, 33, 60, 10
+    AUTOCHECKBOX "&Time", IDC_SHOW_TIME, 14, 46, 60, 10
+    GROUPBOX "Message format", 401, 7, 67, 260, 91
+    CONTROL "", IDC_PREVIEW_ONE, "Static", SS_OWNERDRAW, 14, 81, 20, 20
+    CONTROL "", IDC_PREVIEW_NEXT, "Static", SS_OWNERDRAW, 14, 105, 20, 20
+    CONTROL "", IDC_PREVIEW_BELOW, "Static", SS_OWNERDRAW, 14, 130, 20, 20
+    AUTORADIOBUTTON "&Entire message is on one line", IDC_ONE_LINE, 38, 85, 222, 10, WS_GROUP | WS_TABSTOP
+    AUTORADIOBUTTON "&Wrap (message appears next to information display)", IDC_NEXT_TO, 38, 107, 223, 18
+    AUTORADIOBUTTON "Wr&ap (message appears below information display)", IDC_BELOW, 38, 131, 217, 18
+    GROUPBOX "Fonts", 409, 7, 167, 260, 86, WS_GROUP
+    PUSHBUTTON "&Received Messages", 1017, 14, 180, 100, 14, WS_DISABLED
+    EDITTEXT 1021, 118, 180, 142, 14, ES_READONLY | WS_DISABLED
+    PUSHBUTTON "Received Private &Messages", 1019, 14, 198, 100, 14, WS_DISABLED
+    EDITTEXT 1022, 118, 198, 142, 14, ES_READONLY | WS_DISABLED
+    PUSHBUTTON "&Sent Messages", 1016, 14, 216, 100, 14, WS_DISABLED
+    EDITTEXT 1023, 118, 216, 142, 15, ES_READONLY | WS_DISABLED
+    PUSHBUTTON "Sent &Private Messages", 1018, 14, 235, 100, 14, WS_DISABLED
+    EDITTEXT 1024, 118, 235, 142, 14, ES_READONLY | WS_DISABLED
+    DEFPUSHBUTTON "OK", IDOK, 161, 258, 50, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 217, 258, 50, 14
+END

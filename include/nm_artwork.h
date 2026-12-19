@@ -111,9 +111,9 @@ public:
     Resources &operator=(const Resources &) = delete;
     ~Resources() { if (module_) FreeLibrary(module_); }
 
-    HICON Icon(int id) const {
+    HICON Icon(int id, int size = 16) const {
         if (!module_) return nullptr;
-        return static_cast<HICON>(LoadImageW(module_,MAKEINTRESOURCEW(id),IMAGE_ICON,16,16,0));
+        return static_cast<HICON>(LoadImageW(module_,MAKEINTRESOURCEW(id),IMAGE_ICON,size,size,0));
     }
 
     HBITMAP Bitmap(int id) const {

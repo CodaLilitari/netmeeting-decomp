@@ -360,6 +360,7 @@ struct Tool {
 };
 
 HBITMAP g_splash{};
+HICON g_aboutIcon{}, g_meetingIcon{};
 Tool kButtons[] = {
     {kIdcBtnCall, Symbol::Phone, "Place Call", 121},
     {kIdcBtnHangup, Symbol::HangUp, "End Call", 122},
@@ -426,7 +427,7 @@ void ChooseArtwork(HWND owner, bool change) {
 
 INT_PTR CALLBACK InfoProc(HWND dialog, UINT msg, WPARAM wp, LPARAM) {
     if (msg==WM_INITDIALOG) {
-        HICON icon = reinterpret_cast<HICON>(GetClassLongPtrA(GetParent(dialog),GCLP_HICONSM));
+        HICON icon = GetDlgItem(dialog,IDC_ROOM_NAME) ? g_meetingIcon : g_aboutIcon;
         SendDlgItemMessageA(dialog,IDC_APP_ICON,STM_SETICON,reinterpret_cast<WPARAM>(icon),0);
         if (GetDlgItem(dialog,IDC_ROOM_NAME))
             SetDlgItemTextA(dialog,IDC_ROOM_NAME,g_roomName.c_str());
@@ -835,6 +836,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /*hPrev*/, LPSTR lpCmdLine, in
         nm::art::Resources art(nm::art::host);
         g_splash = art.Bitmap(202);
         for (auto &tool : kButtons) tool.strip = art.Bitmap(tool.resource);
+        // 3.01 conf.exe RT_DIALOG 152 references group 2. Dialog 143 uses 90.
+        g_aboutIcon = art.Icon(2,32);
+        g_meetingIcon = art.Icon(90,32);
+        if (!g_aboutIcon) g_aboutIcon = nm::ui::SmallIcon(Symbol::Computers);
+        if (!g_meetingIcon) g_meetingIcon = nm::ui::SmallIcon(Symbol::Person);
         wc.hIconSm = art.Icon(2);
         if (!wc.hIconSm) wc.hIconSm = nm::ui::SmallIcon(Symbol::Computers);
     }
@@ -887,6 +893,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /*hPrev*/, LPSTR lpCmdLine, in
     }
 
     DestroyIcon(wc.hIconSm);
+    DestroyIcon(g_aboutIcon);
+    DestroyIcon(g_meetingIcon);
     if (g_splash) DeleteObject(g_splash);
     for (auto &tool : kButtons) if (tool.strip) DeleteObject(tool.strip);
     if (dwReg) CoRevokeClassObject(dwReg);
