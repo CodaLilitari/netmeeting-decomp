@@ -16,11 +16,13 @@ NetMeeting 3.01 (1999–2001) was the blueprint for modern desktop conferencing 
 
 ## Screenshots
 
-Live captures of our clean-room rebuilt Win32 binaries running under Wine 10 + Xvfb (see [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md) for reproduction commands):
+Live captures of our clean-room rebuilt Win32 binaries running under Wine 10 + Xvfb (see [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md) for visual references and verification).
 
-| Main Call Window (`conf.exe --demo`) | Live Applets (`conf.exe` + `nmchat.dll` + `nmwb.dll`) |
+| Main Call Window (`conf.exe`) | Local call with Chat and Whiteboard |
 |---|---|
 | ![NetMeeting 3.01 Main Window](docs/screenshots/netmeeting-main.png) | ![NetMeeting 3.01 Chat and Whiteboard Applets](docs/screenshots/netmeeting-chat-whiteboard.png) |
+
+The rebuilt main window follows the 3.01 call bar, video pane, participant list and applet strip. Use **Ctrl+N** and enter `127.0.0.1` for the local demo. **Ctrl+T** opens Chat and **Ctrl+W** opens Whiteboard. See [visual references, optional local artwork and verification](docs/SCREENSHOTS.md) for the original file requirements and remaining gaps.
 
 ![NetMeeting 3.01 Clean-Room Architecture](docs/screenshots/architecture-graph.png)
 

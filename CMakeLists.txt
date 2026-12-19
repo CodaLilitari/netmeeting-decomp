@@ -42,11 +42,17 @@ if(WIN32)
         ${CMAKE_CURRENT_SOURCE_DIR}/src/msconf
         ${CMAKE_CURRENT_SOURCE_DIR}/src/t120
     )
-    target_link_libraries(conf PRIVATE nm_t120 ole32 oleaut32 ws2_32 comctl32 user32 gdi32 uuid)
+    target_link_libraries(conf PRIVATE nm_t120 ole32 oleaut32 ws2_32 comctl32 user32 gdi32 uuid advapi32 msimg32)
 
     foreach(exe_target cb32 wb32 nmpgmgrp mnmsrvc conf)
         target_link_options(${exe_target} PRIVATE ${NM_WIN32_LINK_FLAGS})
     endforeach()
+
+    # Test-only binary, deliberately excluded from standalone distributions.
+    add_executable(test_netmeeting_gui EXCLUDE_FROM_ALL tests/test_netmeeting_gui.cpp)
+    add_dependencies(test_netmeeting_gui conf nmchat nmwb)
+    target_link_libraries(test_netmeeting_gui PRIVATE user32 comctl32)
+    target_link_options(test_netmeeting_gui PRIVATE ${NM_WIN32_LINK_FLAGS})
 
     # DLLs (11 — 50/50 verified exact ordinal + name exports!)
     add_library(nmasnt SHARED src/nmasnt/nmasnt.cpp src/nmasnt/nmasnt.def src/nmasnt/nmasnt.rc)
@@ -67,10 +73,11 @@ if(WIN32)
 
     add_library(nmchat SHARED src/nmchat/nmchat.cpp src/nmchat/nmchat.def)
     target_include_directories(nmchat PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src/t120)
-    target_link_libraries(nmchat PRIVATE nm_t120 comctl32 user32 gdi32)
+    target_link_libraries(nmchat PRIVATE nm_t120 comctl32 user32 gdi32 advapi32 msimg32)
 
     add_library(nmwb SHARED src/nmwb/nmwb.cpp src/nmwb/nmwb.def)
-    target_link_libraries(nmwb PRIVATE comctl32 user32 gdi32)
+    target_include_directories(nmwb PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_link_libraries(nmwb PRIVATE comctl32 user32 gdi32 advapi32 msimg32)
 
     add_library(nmft SHARED src/nmft/nmft.cpp src/nmft/nmft.def)
     target_link_libraries(nmft PRIVATE kernel32)

@@ -7,16 +7,22 @@
 
 #include <windows.h>
 #include <commctrl.h>
+#include <windowsx.h>
+#include "nm_ui.h"
+#include "nm_artwork.h"
 #include <stdint.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
 
+HBITMAP g_strip{};
+
 constexpr const char *kWbWndClass = "NmT126WhiteboardClass";
-constexpr int kToolPanelWidth = 64;
-constexpr int kColorBarHeight = 32;
+constexpr int kToolPanelWidth = 52;
+constexpr int kColorBarHeight = 59;
 
 struct WbShape {
     enum Kind { Line, Rect, Ellipse, Freehand, Text } kind;
@@ -24,13 +30,16 @@ struct WbShape {
     int width;
     std::vector<POINT> pts;
     std::string text;
+    bool filled = false;
 };
 
 struct WbState {
     std::vector<WbShape> shapes;
     bool drawing = false;
-    COLORREF activeColor = RGB(0, 64, 160);
-    int activeTool = 1; // 0=Select, 1=Pen, 2=Line, 3=Rect, 4=Ellipse, 5=Text
+    bool demoShown = false;
+    COLORREF activeColor = RGB(0,0,0);
+    int activeTool = 4, widthIndex = 0;
+    const char *status = "";
     WbShape current{};
 };
 
@@ -100,65 +109,176 @@ void PopulateSampleDiagram(WbState &st) {
     st.shapes.push_back(wave);
 }
 
-void PaintWhiteboard(HWND hwnd, HDC hdc, const WbState &st) {
-    RECT rc{};
-    GetClientRect(hwnd, &rc);
+constexpr COLORREF kColors[] = {
+    RGB(0,0,0), RGB(128,128,128), RGB(128,0,0), RGB(128,128,0), RGB(0,128,0), RGB(0,128,128),
+    RGB(0,0,128), RGB(128,0,128), RGB(128,128,64), RGB(0,64,64), RGB(0,128,255), RGB(0,64,128),
+    RGB(64,0,128), RGB(128,64,0),
+    RGB(255,255,255), RGB(192,192,192), RGB(255,0,0), RGB(255,255,0), RGB(0,255,0), RGB(0,255,255),
+    RGB(0,0,255), RGB(255,0,255), RGB(255,255,128), RGB(0,255,128), RGB(128,255,255), RGB(128,128,255),
+    RGB(255,0,128), RGB(255,128,64)
+};
+constexpr int kWidths[] = {1,3,6,12};
+constexpr int kHorizontal = 410, kVertical = 411;
+constexpr int kScroll = 17;
+constexpr int kPaperWidth = 1024, kPaperHeight = 768;
 
-    // Canvas background
-    HBRUSH whiteBrush = static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH));
-    FillRect(hdc, &rc, whiteBrush);
+RECT Paper(HWND hwnd) {
+    RECT r{};
+    GetClientRect(hwnd,&r);
+    return {kToolPanelWidth+2,2,r.right-kScroll-2,r.bottom-kColorBarHeight-kScroll-2};
+}
 
-    // Left tool palette (classic gray Win32 strip)
-    RECT toolRc{0, 0, kToolPanelWidth, rc.bottom - kColorBarHeight};
-    HBRUSH faceBrush = GetSysColorBrush(COLOR_BTNFACE);
-    FillRect(hdc, &toolRc, faceBrush);
-    DrawEdge(hdc, &toolRc, EDGE_ETCHED, BF_RIGHT);
-
-    static constexpr const char *kTools[] = {"Sel", "Pen", "HiL", "Line", "Rect", "Oval", "Text"};
-    HFONT hUiFont = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
-    HFONT oldFont = static_cast<HFONT>(SelectObject(hdc, hUiFont));
-    SetBkMode(hdc, TRANSPARENT);
-    for (int i = 0; i < 7; ++i) {
-        RECT btn{6, 8 + i * 32, kToolPanelWidth - 6, 8 + i * 32 + 26};
-        DrawEdge(hdc, &btn, (i == st.activeTool) ? EDGE_SUNKEN : EDGE_RAISED, BF_RECT | BF_MIDDLE);
-        DrawTextA(hdc, kTools[i], -1, &btn, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+void SizeBoard(HWND hwnd) {
+    RECT paper = Paper(hwnd);
+    for (int id : {kHorizontal,kVertical}) {
+        bool hor = id == kHorizontal;
+        int span = hor ? paper.right-paper.left : paper.bottom-paper.top;
+        HWND bar = GetDlgItem(hwnd,id);
+        MoveWindow(bar,hor ? paper.left : paper.right,hor ? paper.bottom : paper.top,
+                   hor ? span : kScroll,hor ? kScroll : span,TRUE);
+        SCROLLINFO si{sizeof(si),SIF_RANGE | SIF_PAGE | SIF_DISABLENOSCROLL};
+        si.nMax = (hor ? kPaperWidth : kPaperHeight) - 1;
+        si.nPage = span;
+        SetScrollInfo(bar,SB_CTL,&si,TRUE);
     }
+    InvalidateRect(hwnd,nullptr,TRUE);
+}
 
-    // Bottom color palette & page status strip
-    RECT botRc{0, rc.bottom - kColorBarHeight, rc.right, rc.bottom};
-    FillRect(hdc, &botRc, faceBrush);
-    DrawEdge(hdc, &botRc, EDGE_ETCHED, BF_TOP);
+void Scroll(HWND hwnd, HWND bar, WPARAM wp) {
+    SCROLLINFO info{sizeof(info),SIF_ALL};
+    GetScrollInfo(bar,SB_CTL,&info);
+    switch (LOWORD(wp)) {
+        case SB_LINEUP: info.nPos -= 16; break;
+        case SB_LINEDOWN: info.nPos += 16; break;
+        case SB_PAGEUP: info.nPos -= info.nPage; break;
+        case SB_PAGEDOWN: info.nPos += info.nPage; break;
+        case SB_THUMBTRACK:
+        case SB_THUMBPOSITION: info.nPos = info.nTrackPos; break;
+        default: return;
+    }
+    SetScrollPos(bar,SB_CTL,info.nPos,TRUE);
+    RECT rc = Paper(hwnd);
+    InvalidateRect(hwnd,&rc,FALSE);
+}
 
-    static constexpr COLORREF kSwatches[] = {
-        RGB(0,0,0), RGB(192,0,0), RGB(0,140,0), RGB(0,64,192),
-        RGB(180,120,0), RGB(140,0,140), RGB(0,140,160), RGB(128,128,128)
+RECT Swatch(int index, int top) {
+    int x = 34 + index%14*16;
+    int y = top + 3 + index/14*16;
+    return {x,y,x+16,y+16};
+}
+
+RECT ToolButton(int index) {
+    int x = 2+(index%2)*23, y = (index/2)*22;
+    return {x,y,x+23,y+22};
+}
+
+RECT WidthButton(int index, int top) {
+    return {3,top-83+20*index,kToolPanelWidth-5,top-63+20*index};
+}
+
+void DrawTool(HDC dc, const RECT &r, int id) {
+    int saved = SaveDC(dc);
+    OffsetViewportOrgEx(dc,r.left+2,r.top+2,nullptr);
+    SelectObject(dc,GetStockObject(DC_PEN));
+    SelectObject(dc,GetStockObject(HOLLOW_BRUSH));
+    SetDCPenColor(dc,RGB(0,0,0));
+    auto line = [&](int x, int y, int x2, int y2) {
+        MoveToEx(dc,x,y,nullptr);
+        LineTo(dc,x2,y2);
     };
-    for (int i = 0; i < 8; ++i) {
-        RECT sw{10 + i * 24, rc.bottom - 24, 30 + i * 24, rc.bottom - 6};
-        HBRUSH sb = CreateSolidBrush(kSwatches[i]);
-        FillRect(hdc, &sw, sb);
-        DeleteObject(sb);
-        DrawEdge(hdc, &sw, EDGE_SUNKEN, BF_RECT);
+    if (id==0 || id==1) {
+        POINT pts[] = {{5,2},{5,15},{8,11},{11,16},{13,15},{10,10},{15,10}};
+        Polygon(dc,pts,7);
+        if (id==1) Rectangle(dc,12,10,18,17);
+    } else if (id==2) {
+        TextOutA(dc,4,2,"A",1);
+    } else if (id==3 || id==4) {
+        POINT pts[] = {{3,15},{4,12},{14,2},{16,4},{6,14}};
+        SelectObject(dc,GetStockObject(DC_BRUSH));
+        SetDCBrushColor(dc,id==3 ? RGB(255,255,0) : RGB(0,200,208));
+        Polygon(dc,pts,5);
+    } else if (id==5) line(3,3,16,16);
+    else if (id>=6 && id<=9) {
+        if (id%2) SelectObject(dc,GetStockObject(BLACK_BRUSH));
+        if (id<8) Rectangle(dc,3,3,16,16);
+        else Ellipse(dc,3,3,16,16);
+    } else if (id==10) {
+        Ellipse(dc,2,2,13,13);
+        line(11,11,17,17);
+    } else if (id==11) {
+        line(2,9,17,9); line(11,4,17,9); line(11,14,17,9);
+    } else if (id==12 || id==13) {
+        Rectangle(dc,2,2,12,14);
+        Rectangle(dc,6,6,16,18);
+        if (id==12) Ellipse(dc,9,10,14,15);
+    } else {
+        RECT focus{2,4,16,16};
+        DrawFocusRect(dc,&focus);
+        line(3,6,14,6);
     }
-    RECT pgRc{rc.right - 120, rc.bottom - 26, rc.right - 8, rc.bottom - 4};
-    DrawTextA(hdc, "Page 1 of 1", -1, &pgRc, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+    RestoreDC(dc,saved);
+}
 
-    // Subtle canvas grid dots
-    for (int y = 48; y < rc.bottom - kColorBarHeight - 8; y += 24) {
-        for (int x = kToolPanelWidth + 16; x < rc.right - 8; x += 24) {
-            SetPixelV(hdc, x, y, RGB(224, 228, 236));
+void PaintWhiteboard(HWND hwnd, HDC hdc, const WbState &st) {
+    int saved = SaveDC(hdc);
+    RECT rc{};
+    GetClientRect(hwnd,&rc);
+    int top = rc.bottom - kColorBarHeight;
+    FillRect(hdc,&rc,GetSysColorBrush(COLOR_BTNFACE));
+    SelectObject(hdc,GetStockObject(DEFAULT_GUI_FONT));
+    SetBkMode(hdc,TRANSPARENT);
+    for (int i=0; i<16; ++i) {
+        RECT r = ToolButton(i);
+        if (i==st.activeTool) {
+            FillRect(hdc,&r,GetSysColorBrush(COLOR_WINDOW));
+            DrawEdge(hdc,&r,EDGE_SUNKEN,BF_RECT);
         }
+        if (g_strip) nm::art::Paint(hdc,g_strip,r.left+3,r.top+3,16,15,16*i,0,false);
+        else DrawTool(hdc,r,i);
     }
+    for (int i=0; i<4; ++i) {
+        RECT r = WidthButton(i,top);
+        if (i==st.widthIndex) DrawEdge(hdc,&r,EDGE_SUNKEN,BF_RECT);
+        int y = r.top+10-kWidths[i]/2;
+        RECT pen{r.left+4,y,r.right-4,y+kWidths[i]};
+        FillRect(hdc,&pen,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+    }
+    for (int i=-1; i<28; ++i) {
+        RECT r = i<0 ? RECT{2,top+3,34,top+35} : Swatch(i,top);
+        HBRUSH b = CreateSolidBrush(i<0 ? st.activeColor : kColors[i]);
+        FillRect(hdc,&r,b);
+        DeleteObject(b);
+        DrawEdge(hdc,&r,EDGE_SUNKEN,BF_RECT);
+    }
+    RECT page{rc.right-118,top+5,rc.right-8,top+28};
+    DrawEdge(hdc,&page,EDGE_SUNKEN,BF_RECT);
+    DrawTextA(hdc,"Page 1 of 1",-1,&page,DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    RECT status{1,rc.bottom-21,rc.right-1,rc.bottom-1};
+    DrawEdge(hdc,&status,EDGE_SUNKEN,BF_RECT);
+    status.left += 4;
+    DrawTextA(hdc,st.status,-1,&status,DT_VCENTER | DT_SINGLELINE);
+
+    RECT paper = Paper(hwnd);
+    RECT frame{kToolPanelWidth,0,rc.right,top};
+    DrawEdge(hdc,&frame,EDGE_SUNKEN,BF_RECT);
+    FillRect(hdc,&paper,static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));
+    IntersectClipRect(hdc,paper.left,paper.top,paper.right,paper.bottom);
+    OffsetViewportOrgEx(hdc,-GetScrollPos(GetDlgItem(hwnd,kHorizontal),SB_CTL),
+                        -GetScrollPos(GetDlgItem(hwnd,kVertical),SB_CTL),nullptr);
+
 
     // Render vector shapes
     auto drawShape = [&](const WbShape &sh) {
         HPEN pen = CreatePen(PS_SOLID, sh.width > 0 ? sh.width : 2, sh.color);
         HPEN oldPen = static_cast<HPEN>(SelectObject(hdc, pen));
-        HBRUSH oldBr = static_cast<HBRUSH>(SelectObject(hdc, GetStockObject(HOLLOW_BRUSH)));
-        if (sh.kind == WbShape::Rect && sh.pts.size() >= 2) {
-            Rectangle(hdc, sh.pts[0].x, sh.pts[0].y, sh.pts[1].x, sh.pts[1].y);
-        } else if (sh.kind == WbShape::Ellipse && sh.pts.size() >= 2) {
-            Ellipse(hdc, sh.pts[0].x, sh.pts[0].y, sh.pts[1].x, sh.pts[1].y);
+        HBRUSH oldBr = static_cast<HBRUSH>(SelectObject(hdc, GetStockObject(sh.filled ? DC_BRUSH : HOLLOW_BRUSH)));
+        SetDCBrushColor(hdc,sh.color);
+        if ((sh.kind == WbShape::Rect || sh.kind == WbShape::Ellipse) && sh.pts.size() >= 2) {
+            POINT a = sh.pts.front(), b = sh.pts.back();
+            if (a.x>b.x) std::swap(a.x,b.x);
+            if (a.y>b.y) std::swap(a.y,b.y);
+            if (sh.kind == WbShape::Rect) Rectangle(hdc,a.x,a.y,b.x,b.y);
+            else Ellipse(hdc,a.x,a.y,b.x,b.y);
         } else if (sh.kind == WbShape::Line && sh.pts.size() >= 2) {
             MoveToEx(hdc, sh.pts[0].x, sh.pts[0].y, NULL);
             LineTo(hdc, sh.pts[1].x, sh.pts[1].y);
@@ -176,81 +296,168 @@ void PaintWhiteboard(HWND hwnd, HDC hdc, const WbState &st) {
 
     for (const auto &sh : st.shapes) drawShape(sh);
     if (st.drawing) drawShape(st.current);
+    RestoreDC(hdc,saved);
+}
 
-    SelectObject(hdc, oldFont);
+constexpr const char *kNames[] = {"&Selector", "Er&aser", "&Text", "&Highlighter", "&Pen", "&Line",
+    "Unfilled &Rectangle", "&Filled Rectangle", "&Unfilled Ellipse", "Fille&d Ellipse"};
+
+void ChooseTool(HWND hwnd, WbState &st, int tool) {
+    if (tool<3 || tool>9) return;
+    st.activeTool = tool;
+    CheckMenuRadioItem(GetMenu(hwnd),201,210,201+tool,MF_BYCOMMAND);
+    InvalidateRect(hwnd,nullptr,FALSE);
 }
 
 LRESULT CALLBACK WbWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
-    auto *st = reinterpret_cast<WbState *>(GetWindowLongPtrA(hwnd, GWLP_USERDATA));
+    auto *st = reinterpret_cast<WbState *>(GetWindowLongPtrA(hwnd,GWLP_USERDATA));
+    POINT pt{GET_X_LPARAM(lParam),GET_Y_LPARAM(lParam)};
+    POINT pos = pt;
+    if (msg == WM_MOUSEMOVE || msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP) {
+        pos.x += GetScrollPos(GetDlgItem(hwnd,kHorizontal),SB_CTL);
+        pos.y += GetScrollPos(GetDlgItem(hwnd,kVertical),SB_CTL);
+    }
     switch (msg) {
+        case WM_GETMINMAXINFO:
+            reinterpret_cast<MINMAXINFO *>(lParam)->ptMinTrackSize = {414,386};
+            return 0;
         case WM_CREATE: {
             st = new WbState();
-            PopulateSampleDiagram(*st);
-            SetWindowLongPtrA(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(st));
+            SetWindowLongPtrA(hwnd,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(st));
+            for (int id : {kHorizontal,kVertical}) {
+                CreateWindowExA(0,"SCROLLBAR","",WS_VISIBLE | WS_CHILD | (id==kHorizontal ? SBS_HORZ : SBS_VERT),
+                                0,0,0,0,hwnd,reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+                                reinterpret_cast<LPCREATESTRUCT>(lParam)->hInstance,nullptr);
+            }
+            ChooseTool(hwnd,*st,4);
+            SizeBoard(hwnd);
             return 0;
         }
-        case WM_LBUTTONDOWN:
-            if (st) {
-                int x = LOWORD(lParam), y = HIWORD(lParam);
-                if (x > kToolPanelWidth) {
-                    st->drawing = true;
-                    st->current = WbShape{WbShape::Freehand, st->activeColor, 2, {{x, y}}, ""};
-                    SetCapture(hwnd);
-                }
-            }
+        case nm::ui::CallState:
+            SetWindowTextA(hwnd,wParam ? "Untitled - Whiteboard - using whiteboard with 1 other(s)" :
+                                         "Untitled - Whiteboard - Not in a call");
+            if (lParam && !st->demoShown && st->shapes.empty()) PopulateSampleDiagram(*st);
+            st->demoShown = true;
+            InvalidateRect(hwnd,nullptr,FALSE);
             return 0;
+        case WM_SIZE:
+            if (wParam!=SIZE_MINIMIZED && st) SizeBoard(hwnd);
+            return 0;
+        case WM_HSCROLL:
+        case WM_VSCROLL:
+            Scroll(hwnd,reinterpret_cast<HWND>(lParam),wParam);
+            return 0;
+        case WM_COMMAND:
+            switch (LOWORD(wParam)) {
+                case 104: DestroyWindow(hwnd); return 0;
+                case 110:
+                    if (!st->shapes.empty()) st->shapes.pop_back();
+                    InvalidateRect(hwnd,nullptr,FALSE);
+                    return 0;
+                case 111:
+                    if (!st->shapes.empty() &&
+                        MessageBoxA(hwnd,"Clear this page?","Whiteboard",MB_YESNO | MB_ICONQUESTION)==IDYES)
+                        st->shapes.clear();
+                    InvalidateRect(hwnd,nullptr,FALSE);
+                    return 0;
+                case 112:
+                    MessageBoxA(hwnd,"NetMeeting Whiteboard\nLocal drawing only.","About Whiteboard",MB_ICONINFORMATION);
+                    return 0;
+                default: ChooseTool(hwnd,*st,LOWORD(wParam)-201); return 0;
+            }
+        case WM_LBUTTONDOWN: {
+            RECT rc{};
+            GetClientRect(hwnd,&rc);
+            int top = rc.bottom-kColorBarHeight;
+            st->status = "";
+            RECT paper = Paper(hwnd);
+            if (PtInRect(&paper,pt)) {
+                int tool = st->activeTool;
+                WbShape::Kind kind = tool<=4 ? WbShape::Freehand : tool==5 ? WbShape::Line :
+                                     tool<=7 ? WbShape::Rect : WbShape::Ellipse;
+                st->current = WbShape{kind,tool==3 ? RGB(255,240,0) : st->activeColor,
+                                      tool==3 ? 10 : kWidths[st->widthIndex],{pos,pos},"",tool==7 || tool==9};
+                st->drawing = true;
+                SetCapture(hwnd);
+                return 0;
+            }
+            for (int i=0; i<16; ++i) {
+                RECT r = ToolButton(i);
+                if (!PtInRect(&r,pt)) continue;
+                if (i<3 || i>9) st->status = "This tool is unavailable in this build.";
+                else ChooseTool(hwnd,*st,i);
+            }
+            for (int i=0; i<4; ++i) {
+                RECT r = WidthButton(i,top);
+                if (PtInRect(&r,pt)) st->widthIndex = i;
+            }
+            for (int i=0; i<28; ++i) {
+                RECT r = Swatch(i,top);
+                if (PtInRect(&r,pt)) st->activeColor = kColors[i];
+            }
+            InvalidateRect(hwnd,nullptr,FALSE);
+            return 0;
+        }
         case WM_MOUSEMOVE:
-            if (st && st->drawing) {
-                st->current.pts.push_back({static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))});
-                InvalidateRect(hwnd, NULL, FALSE);
-            }
-            return 0;
         case WM_LBUTTONUP:
             if (st && st->drawing) {
+                if (st->current.kind==WbShape::Freehand) st->current.pts.push_back(pos);
+                else st->current.pts.back() = pos;
+                if (msg==WM_LBUTTONUP) {
+                    st->drawing = false;
+                    st->shapes.push_back(std::move(st->current));
+                    ReleaseCapture();
+                }
+                InvalidateRect(hwnd,nullptr,FALSE);
+            }
+            return 0;
+        case WM_CAPTURECHANGED:
+            if (st && st->drawing) {
                 st->drawing = false;
-                ReleaseCapture();
-                if (st->current.pts.size() >= 2) st->shapes.push_back(st->current);
-                InvalidateRect(hwnd, NULL, FALSE);
+                InvalidateRect(hwnd,nullptr,FALSE);
             }
             return 0;
         case WM_PAINT: {
             PAINTSTRUCT ps{};
-            HDC hdc = BeginPaint(hwnd, &ps);
-            if (st) PaintWhiteboard(hwnd, hdc, *st);
-            EndPaint(hwnd, &ps);
+            HDC dc = BeginPaint(hwnd,&ps);
+            if (st) PaintWhiteboard(hwnd,dc,*st);
+            EndPaint(hwnd,&ps);
             return 0;
         }
         case WM_DESTROY:
+            if (g_strip) { DeleteObject(g_strip); g_strip = nullptr; }
+            DestroyIcon(reinterpret_cast<HICON>(SendMessageA(hwnd,WM_SETICON,ICON_SMALL,0)));
             delete st;
-            SetWindowLongPtrA(hwnd, GWLP_USERDATA, 0);
+            SetWindowLongPtrA(hwnd,GWLP_USERDATA,0);
             return 0;
-        default:
-            return DefWindowProcA(hwnd, msg, wParam, lParam);
     }
+    return DefWindowProcA(hwnd,msg,wParam,lParam);
 }
 
 HMENU BuildWbMenu() {
-    HMENU hRoot = CreateMenu();
-    HMENU hFile = CreatePopupMenu();
-    AppendMenuA(hFile, MF_STRING, 101, "&New...");
-    AppendMenuA(hFile, MF_STRING, 102, "&Open...");
-    AppendMenuA(hFile, MF_STRING, 103, "&Save");
-    AppendMenuA(hFile, MF_SEPARATOR, 0, NULL);
-    AppendMenuA(hFile, MF_STRING, 104, "E&xit");
-
-    HMENU hTools = CreatePopupMenu();
-    AppendMenuA(hTools, MF_STRING, 201, "&Selector");
-    AppendMenuA(hTools, MF_STRING, 202, "&Pen");
-    AppendMenuA(hTools, MF_STRING, 203, "&Highlighter");
-    AppendMenuA(hTools, MF_STRING, 204, "&Line");
-    AppendMenuA(hTools, MF_STRING, 205, "&Filled Rectangle");
-    AppendMenuA(hTools, MF_STRING, 206, "&Unfilled Ellipse");
-    AppendMenuA(hTools, MF_STRING, 207, "&Text");
-
-    AppendMenuA(hRoot, MF_POPUP, reinterpret_cast<UINT_PTR>(hFile), "&File");
-    AppendMenuA(hRoot, MF_POPUP, reinterpret_cast<UINT_PTR>(hTools), "&Tools");
-    return hRoot;
+    HMENU menu = CreateMenu();
+    auto add = [&](const char *title) {
+        HMENU sub = CreatePopupMenu();
+        AppendMenuA(menu,MF_POPUP,reinterpret_cast<UINT_PTR>(sub),title);
+        return sub;
+    };
+    HMENU file = add("&File");
+    AppendMenuA(file,MF_GRAYED,0,"&New...");
+    AppendMenuA(file,MF_GRAYED,0,"&Open...");
+    AppendMenuA(file,MF_GRAYED,0,"&Save");
+    AppendMenuA(file,MF_SEPARATOR,0,nullptr);
+    AppendMenuA(file,MF_STRING,104,"E&xit");
+    HMENU edit = add("&Edit");
+    AppendMenuA(edit,MF_STRING,110,"&Undo");
+    AppendMenuA(edit,MF_STRING,111,"Cle&ar Page...");
+    AppendMenuA(add("&View"),MF_GRAYED,0,"&Zoom");
+    HMENU tools = add("&Tools");
+    for (int i=0; i<10; ++i)
+        AppendMenuA(tools,i<3 ? MF_GRAYED : MF_STRING,201+i,kNames[i]);
+    AppendMenuA(add("&Help"),MF_STRING,112,"&About Whiteboard");
+    return menu;
 }
+
 
 HINSTANCE g_hInst = NULL;
 
@@ -277,6 +484,11 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE AppletInvoke(BOOL /*fRemote*/, void *pInitData) override {
+        if (IsWindow(hwnd_)) {
+            if (IsIconic(hwnd_)) ShowWindow(hwnd_,SW_RESTORE);
+            SetForegroundWindow(hwnd_);
+            return S_OK;
+        }
         WNDCLASSEXA wc{};
         wc.cbSize        = sizeof(wc);
         wc.lpfnWndProc   = WbWndProc;
@@ -291,10 +503,15 @@ public:
             const POINT *pt = reinterpret_cast<const POINT *>(pInitData);
             x = pt->x; y = pt->y;
         }
-        hwnd_ = CreateWindowExA(0, kWbWndClass, "Whiteboard - NetMeeting 3.01",
-                                WS_OVERLAPPEDWINDOW, x, y, 504, 336,
+        hwnd_ = CreateWindowExA(0, kWbWndClass, "Untitled - Whiteboard - Not in a call",
+                                WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, x, y, 563, 408,
                                 NULL, BuildWbMenu(), g_hInst, NULL);
         if (hwnd_) {
+            nm::art::Resources art(nm::art::board);
+            g_strip = art.Bitmap(118);
+            HICON icon = art.Icon(1);
+            if (!icon) icon = nm::ui::SmallIcon(nm::ui::Symbol::Board);
+            SendMessageA(hwnd_,WM_SETICON,ICON_SMALL,reinterpret_cast<LPARAM>(icon));
             ShowWindow(hwnd_, SW_SHOW);
             UpdateWindow(hwnd_);
         }

@@ -17,6 +17,9 @@
 #include <thread>
 #include <vector>
 
+#include "nm_ui.h"
+#include "nm_artwork.h"
+#include "resource.h"
 #include "nm_guids.h"
 #include "nm_internal.h"
 #include "callto_parser.h"
@@ -37,7 +40,7 @@ constexpr int kIdcLog          = 1006;
 constexpr int kIdcBtnShare     = 1007;
 constexpr int kIdcBtnChat      = 1008;
 constexpr int kIdcBtnWb        = 1009;
-constexpr int kIdcBtnFt        = 1010;
+constexpr int kIdcBtnFt        = ID_FILES;
 constexpr int kIdcChkMic       = 1011;
 constexpr int kIdcChkSpk       = 1012;
 constexpr int kIdcStatusBar    = 1013;
@@ -45,9 +48,9 @@ constexpr int kIdcStatusBar    = 1013;
 constexpr UINT kIdmCallPlace   = 2001;
 constexpr UINT kIdmCallHangup  = 2002;
 constexpr UINT kIdmCallExit    = 2003;
-constexpr UINT kIdmToolChat    = 2101;
-constexpr UINT kIdmToolWb      = 2102;
-constexpr UINT kIdmToolShare   = 2103;
+constexpr UINT kIdmToolChat    = ID_CHAT;
+constexpr UINT kIdmToolWb      = ID_BOARD;
+constexpr UINT kIdmToolShare   = ID_SHARE;
 constexpr UINT kIdmHelpAbout   = 2201;
 
 struct IAppletLoader {
@@ -88,22 +91,45 @@ void SetStatusText(const std::string &text) {
     }
 }
 
-void AddParticipant(const char *name, const char *audio, const char *video, const char *sharing) {
+void AddParticipant(const char *name) {
     if (!g_hwndPart) return;
     int idx = ListView_GetItemCount(g_hwndPart);
     LVITEMA item{};
-    item.mask = LVIF_TEXT;
+    item.mask = LVIF_TEXT | LVIF_IMAGE;
     item.iItem = idx;
     item.pszText = const_cast<LPSTR>(name);
     ListView_InsertItem(g_hwndPart, &item);
-    ListView_SetItemText(g_hwndPart, idx, 1, const_cast<LPSTR>(audio));
-    ListView_SetItemText(g_hwndPart, idx, 2, const_cast<LPSTR>(video));
-    ListView_SetItemText(g_hwndPart, idx, 3, const_cast<LPSTR>(sharing));
+}
+
+BOOL CALLBACK NotifyApplet(HWND hwnd, LPARAM) {
+    char name[48]{};
+    GetClassNameA(hwnd,name,sizeof(name));
+    if (!lstrcmpA(name,"NmT120ChatClass") || !lstrcmpA(name,"NmT126WhiteboardClass"))
+        SendMessageA(hwnd,nm::ui::CallState,g_inCall,g_demoMode && g_inCall);
+    return TRUE;
+}
+
+// Executable applets are always siblings of the rebuilt host. In particular,
+// never fall through to a copy in the artwork directory or working directory.
+HMODULE OpenApplet(const nm::art::Source &source) {
+    wchar_t path[MAX_PATH]{};
+    DWORD n = GetModuleFileNameW(nullptr,path,MAX_PATH);
+    if (!n || n>=MAX_PATH) return nullptr;
+    std::wstring target(path);
+    target.resize(target.find_last_of(L'\\')+1);
+    target += source.name;
+    HANDLE file = CreateFileW(target.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,
+                              OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if (file==INVALID_HANDLE_VALUE) return nullptr;
+    HMODULE mod = nullptr;
+    if (!nm::art::Matches(file,source.sha256)) mod = LoadLibraryW(target.c_str());
+    CloseHandle(file);
+    return mod;
 }
 
 bool LaunchDllApplet(const char *dllName, IAppletLoader *&slot, POINT pos) {
     if (!slot) {
-        HMODULE hMod = LoadLibraryA(dllName);
+        HMODULE hMod = OpenApplet(!lstrcmpA(dllName,"nmchat.dll") ? nm::art::chat : nm::art::board);
         if (!hMod) {
             AppendLog(std::string("[Applet] Failed to load ") + dllName);
             return false;
@@ -119,7 +145,9 @@ bool LaunchDllApplet(const char *dllName, IAppletLoader *&slot, POINT pos) {
         slot = reinterpret_cast<IAppletLoader *>(iface);
         slot->AppletStartup(FALSE);
     }
-    return SUCCEEDED(slot->AppletInvoke(FALSE, &pos));
+    if (FAILED(slot->AppletInvoke(FALSE, &pos))) return false;
+    EnumThreadWindows(GetCurrentThreadId(),NotifyApplet,0);
+    return true;
 }
 
 // Run a real WinSock2 localhost T.120 conference handshake to prove live wire parity inside conf.exe
@@ -202,12 +230,12 @@ void RunLoopbackT120Demo() {
                 if (decode_mcs_connect_response(pkt.payload, cr) &&
                     parse_gcc_conference_name(cr.userData, confName)) {
                     g_inCall = true;
-                    AddParticipant("Vespera (Local)", "Yes", "H.263", "WDDM");
-                    AddParticipant("Darkahn (127.0.0.1)", "Yes", "H.263", "T.128");
+                    AddParticipant("Vespera (Local)");
+                    AddParticipant("Darkahn (127.0.0.1)");
                     AppendLog("[T.120] X.224 CC + MCS Connect-Response OK (node=" +
                               std::to_string(cr.calledConnectId) + ", room=" + confName + ")");
                     AppendLog("[ILS] Filter: " + build_ils_search_filter());
-                    SetStatusText("In a call: RetroLAN (T.120 port 1503 | 2 participants)");
+
                     if (g_hwndVideo) InvalidateRect(g_hwndVideo, NULL, TRUE);
                 }
             }
@@ -270,9 +298,9 @@ public:
     HRESULT STDMETHODCALLTYPE LaunchApplet(DWORD dwAppletId, BSTR bstrCmdLine) override {
         std::string arg = BstrToUtf8(bstrCmdLine);
         if (dwAppletId == NM_APPID_CHAT) {
-            LaunchDllApplet("nmchat.dll", g_chatLoader, {542, 24});
+            LaunchDllApplet("nmchat.dll", g_chatLoader, {298, 12});
         } else if (dwAppletId == NM_APPID_T126_WHITEBOARD) {
-            LaunchDllApplet("nmwb.dll", g_wbLoader, {542, 308});
+            LaunchDllApplet("nmwb.dll", g_wbLoader, {298, 340});
         }
         AppendLog("[LaunchApplet] id=" + std::to_string(dwAppletId) + (arg.empty() ? "" : " arg=" + arg));
         return S_OK;
@@ -308,221 +336,389 @@ public:
 
 CConfClassFactory g_factory;
 
+// The 2001 reference has a 244 x 433 client at 96 DPI. Keep non-client
+// metrics native so the content stays the same size under other themes.
+constexpr DWORD kMainStyle = (WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX) | WS_CLIPCHILDREN;
+constexpr int kVideo = 1014, kPlay = 1015, kInset = 1016, kAudio = 1017;
+constexpr int kPeople = 2301, kLog = 2302, kAlwaysOnTop = 2303, kStatus = 2304;
+int g_panel = kPeople;
+
+using nm::ui::Symbol;
+struct Tool {
+    int id;
+    Symbol icon;
+    const char *name;
+    int resource;
+    HBITMAP strip{};
+};
+
+HBITMAP g_splash{};
+Tool kButtons[] = {
+    {kIdcBtnCall, Symbol::Phone, "Place Call", 121},
+    {kIdcBtnHangup, Symbol::HangUp, "End Call", 122},
+    {kIdcBtnDir, Symbol::Book, "Directory", 119},
+    {kPlay, Symbol::Play, "Start Video", 139},
+    {kInset, Symbol::Inset, "Picture in Picture", 142},
+    {kAudio, Symbol::Sound, "Adjust Audio Volume", 141},
+    {kIdcBtnShare, Symbol::Share, "Share Program", 123},
+    {kIdcBtnChat, Symbol::Chat, "Chat", 124},
+    {kIdcBtnWb, Symbol::Board, "Whiteboard", 120},
+    {kIdcBtnFt, Symbol::Files, "Transfer Files", 183},
+};
+
 LRESULT CALLBACK VideoPanelProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     if (msg == WM_PAINT) {
         PAINTSTRUCT ps{};
-        HDC hdc = BeginPaint(hwnd, &ps);
+        HDC dc = BeginPaint(hwnd, &ps);
         RECT rc{};
         GetClientRect(hwnd, &rc);
-
-        // Dark CRT/video viewport
-        HBRUSH bg = CreateSolidBrush(RGB(18, 28, 46));
-        FillRect(hdc, &rc, bg);
-        DeleteObject(bg);
-
-        // Subtle scan/reticle accent bars (original clean vector graphic)
-        HPEN gridPen = CreatePen(PS_SOLID, 1, RGB(34, 58, 92));
-        HPEN oldPen = static_cast<HPEN>(SelectObject(hdc, gridPen));
-        for (int y = 24; y < rc.bottom; y += 24) {
-            MoveToEx(hdc, 0, y, NULL);
-            LineTo(hdc, rc.right, y);
+        FillRect(dc,&rc,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+        // Original overlapping screens, no embedded OEM splash or live feed.
+        int cx = rc.right / 2, cy = rc.bottom / 2;
+        if (g_splash) {
+            nm::art::Paint(dc,g_splash,cx-60,cy-36,120,72,0,0,false);
+            EndPaint(hwnd,&ps);
+            return 0;
         }
-        SelectObject(hdc, oldPen);
-        DeleteObject(gridPen);
-
-        // Center badge
-        RECT badge{16, 26, rc.right - 16, rc.bottom - 38};
-        HBRUSH b2 = CreateSolidBrush(g_inCall ? RGB(24, 62, 108) : RGB(30, 38, 52));
-        FillRect(hdc, &badge, b2);
-        DeleteObject(b2);
-        HPEN borderPen = CreatePen(PS_SOLID, 1, g_inCall ? RGB(96, 178, 255) : RGB(90, 104, 124));
-        oldPen = static_cast<HPEN>(SelectObject(hdc, borderPen));
-        HBRUSH oldBr = static_cast<HBRUSH>(SelectObject(hdc, GetStockObject(HOLLOW_BRUSH)));
-        Rectangle(hdc, badge.left, badge.top, badge.right, badge.bottom);
-        SelectObject(hdc, oldBr);
-        SelectObject(hdc, oldPen);
-        DeleteObject(borderPen);
-
-        HFONT hFont = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
-        HFONT oldFont = static_cast<HFONT>(SelectObject(hdc, hFont));
-        SetBkMode(hdc, TRANSPARENT);
-        SetTextColor(hdc, RGB(220, 236, 255));
-        const char *title = g_inCall ? "Remote Video: Darkahn\nT.120 + H.263 (QCIF 176x144)"
-                                     : "NetMeeting 3.01 Video\nNo Active Video Stream";
-        DrawTextA(hdc, title, -1, &badge, DT_CENTER | DT_VCENTER);
-
-        // Audio VU bar strip at bottom of viewport
-        RECT vuLabel{8, rc.bottom - 26, 56, rc.bottom - 8};
-        SetTextColor(hdc, RGB(160, 200, 240));
-        DrawTextA(hdc, "Audio:", -1, &vuLabel, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        int activeBars = g_inCall ? 9 : 2;
-        for (int i = 0; i < 12; ++i) {
-            RECT seg{58 + i * 10, rc.bottom - 22, 65 + i * 10, rc.bottom - 10};
-            COLORREF col = (i < activeBars)
-                ? (i < 7 ? RGB(64, 210, 96) : (i < 10 ? RGB(235, 200, 48) : RGB(225, 72, 64)))
-                : RGB(44, 54, 70);
-            HBRUSH sb = CreateSolidBrush(col);
-            FillRect(hdc, &seg, sb);
-            DeleteObject(sb);
+        constexpr COLORREF colors[] = {RGB(100,156,240), RGB(236,154,93), RGB(101,218,81), RGB(255,217,0)};
+        for (int i = 0; i < 4; ++i) {
+            RECT screen{cx-48+9*i,cy-4-9*i,cx-15+9*i,cy+21-9*i};
+            HBRUSH border = CreateSolidBrush(colors[i]);
+            FillRect(dc,&screen,border);
+            DeleteObject(border);
+            InflateRect(&screen,-3,-3);
+            FillRect(dc,&screen,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
         }
-
-        SelectObject(hdc, oldFont);
-        DrawEdge(hdc, &rc, EDGE_SUNKEN, BF_RECT);
-        EndPaint(hwnd, &ps);
+        nm::ui::Glyph(dc,Symbol::Computers,cx-15,cy-29);
+        HFONT font = CreateFontA(-15,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
+                                OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,DEFAULT_QUALITY,DEFAULT_PITCH,"Arial");
+        HGDIOBJ oldFont = SelectObject(dc,font);
+        SetBkMode(dc,TRANSPARENT);
+        SetTextColor(dc,RGB(255,255,255));
+        TextOutA(dc,cx-38,cy+2,"Windows",7);
+        TextOutA(dc,cx-17,cy+15,"NetMeeting",10);
+        SelectObject(dc,oldFont);
+        DeleteObject(font);
+        EndPaint(hwnd,&ps);
         return 0;
     }
-    return DefWindowProcA(hwnd, msg, wParam, lParam);
+    return DefWindowProcA(hwnd,msg,wParam,lParam);
 }
 
 HMENU BuildMainMenu() {
-    HMENU hRoot = CreateMenu();
-    HMENU hCall = CreatePopupMenu();
-    AppendMenuA(hCall, MF_STRING, kIdmCallPlace,  "&New Call...");
-    AppendMenuA(hCall, MF_STRING, kIdmCallHangup, "&Hang Up");
-    AppendMenuA(hCall, MF_SEPARATOR, 0, NULL);
-    AppendMenuA(hCall, MF_STRING, kIdmCallExit,   "E&xit");
+    HMENU menu = CreateMenu();
+    auto submenu = [&](const char *title) {
+        HMENU sub = CreatePopupMenu();
+        AppendMenuA(menu,MF_POPUP,reinterpret_cast<UINT_PTR>(sub),title);
+        return sub;
+    };
+    HMENU call = submenu("&Call");
+    AppendMenuA(call,MF_STRING,kIdmCallPlace,"&New Call...\tCtrl+N");
+    AppendMenuA(call,MF_GRAYED,0,"&Host Meeting...");
+    AppendMenuA(call,MF_GRAYED,0,"Meeting &Properties...");
+    AppendMenuA(call,MF_SEPARATOR,0,nullptr);
+    AppendMenuA(call,MF_GRAYED,0,"&Log On to Microsoft Internet Directory");
+    AppendMenuA(call,MF_GRAYED,0,"&Directory");
+    AppendMenuA(call,MF_SEPARATOR,0,nullptr);
+    AppendMenuA(call,MF_GRAYED,0,"Do Not Distur&b");
+    AppendMenuA(call,MF_GRAYED,0,"&Automatically Accept Calls");
+    AppendMenuA(call,MF_GRAYED,0,"Create &SpeedDial...");
+    AppendMenuA(call,MF_SEPARATOR,0,nullptr);
+    AppendMenuA(call,MF_GRAYED,kIdmCallHangup,"Hang &Up");
+    AppendMenuA(call,MF_STRING,kIdmCallExit,"E&xit");
 
-    HMENU hTools = CreatePopupMenu();
-    AppendMenuA(hTools, MF_STRING, kIdmToolShare, "&Sharing...");
-    AppendMenuA(hTools, MF_STRING, kIdmToolChat,  "&Chat");
-    AppendMenuA(hTools, MF_STRING, kIdmToolWb,    "&Whiteboard");
+    HMENU view = submenu("&View");
+    AppendMenuA(view,MF_CHECKED,kStatus,"&Status Bar");
+    AppendMenuA(view,MF_GRAYED,0,"&Dial Pad\tCtrl+D");
+    AppendMenuA(view,MF_GRAYED,0,"&Picture-in-Picture");
+    AppendMenuA(view,MF_GRAYED,0,"&My Video (New Window)");
+    AppendMenuA(view,MF_SEPARATOR,0,nullptr);
+    AppendMenuA(view,MF_CHECKED,kPeople,"P&eople in Meeting");
+    AppendMenuA(view,MF_STRING,kAudio,"Audi&o Controls");
+    AppendMenuA(view,MF_STRING,kLog,"Activity &Log");
+    AppendMenuA(view,MF_SEPARATOR,0,nullptr);
+    AppendMenuA(view,MF_STRING,kAlwaysOnTop,"&Always on Top");
 
-    HMENU hHelp = CreatePopupMenu();
-    AppendMenuA(hHelp, MF_STRING, kIdmHelpAbout, "&About Windows NetMeeting");
+    HMENU tools = submenu("&Tools");
+    AppendMenuA(tools,MF_GRAYED,0,"&Video");
+    AppendMenuA(tools,MF_GRAYED,0,"&Audio Tuning Wizard...");
+    AppendMenuA(tools,MF_SEPARATOR,0,nullptr);
+    AppendMenuA(tools,MF_STRING,kIdmToolShare,"&Sharing\tCtrl+S");
+    AppendMenuA(tools,MF_STRING,kIdmToolChat,"Cha&t\tCtrl+T");
+    AppendMenuA(tools,MF_STRING,kIdmToolWb,"&Whiteboard\tCtrl+W");
+    AppendMenuA(tools,MF_STRING,kIdcBtnFt,"&File Transfer\tCtrl+F");
+    AppendMenuA(tools,MF_SEPARATOR,0,nullptr);
+    AppendMenuA(tools,MF_GRAYED,0,"&Remote Desktop Sharing...");
+    AppendMenuA(tools,MF_GRAYED,0,"&Options...");
+    AppendMenuA(submenu("&Help"),MF_STRING,kIdmHelpAbout,"&About Windows NetMeeting");
+    return menu;
+}
 
-    AppendMenuA(hRoot, MF_POPUP, reinterpret_cast<UINT_PTR>(hCall),  "&Call");
-    AppendMenuA(hRoot, MF_POPUP, reinterpret_cast<UINT_PTR>(hTools), "&Tools");
-    AppendMenuA(hRoot, MF_POPUP, reinterpret_cast<UINT_PTR>(hHelp),  "&Help");
-    return hRoot;
+void SelectPanel(HWND hwnd, int panel) {
+    g_panel = panel;
+    for (int id : {kPeople,kAudio,kLog})
+        CheckMenuItem(GetMenu(hwnd),id,MF_BYCOMMAND | (panel == id ? MF_CHECKED : MF_UNCHECKED));
+    ShowWindow(g_hwndPart,panel == kPeople ? SW_SHOW : SW_HIDE);
+    ShowWindow(g_hwndLog,panel == kLog ? SW_SHOW : SW_HIDE);
+    for (int id : {kIdcChkMic,kIdcChkSpk})
+        ShowWindow(GetDlgItem(hwnd,id),panel == kAudio ? SW_SHOW : SW_HIDE);
+    InvalidateRect(GetDlgItem(hwnd,kAudio),nullptr,TRUE);
+}
+
+void Layout(HWND hwnd) {
+    RECT rc{}, sb{};
+    GetClientRect(hwnd,&rc);
+    SendMessageA(g_hwndStatus,WM_SIZE,0,0);
+    GetWindowRect(g_hwndStatus,&sb);
+    if (!(GetWindowLongPtrA(g_hwndStatus,GWL_STYLE) & WS_VISIBLE)) sb = {};
+    int w = rc.right, footer = rc.bottom - (sb.bottom - sb.top) - 53;
+    int parts[] = {w-42,-1};
+    SendMessageA(g_hwndStatus,SB_SETPARTS,2,reinterpret_cast<LPARAM>(parts));
+    auto move = [&](int id, int x, int y, int cx, int cy) {
+        MoveWindow(GetDlgItem(hwnd,id),x,y,cx,cy,TRUE);
+    };
+    move(kIdcAddressCombo,7,11,w-64,110);
+    move(kVideo,7,44,w-64,148);
+    for (int i=0; i<3; ++i) {
+        move(kButtons[i].id,w-53,6+i*38,44,34);
+        move(kButtons[3+i].id,(w-64)*(1+2*i)/6-15,198,44,34);
+    }
+    for (int i=0; i<4; ++i)
+        move(kButtons[6+i].id,12+i*(w-73)/3,footer,46,46);
+    move(kIdcParticipants,7,238,w-16,footer-242);
+    GetClientRect(g_hwndPart,&rc);
+    ListView_SetColumnWidth(g_hwndPart,0,rc.right);
+    move(kIdcLog,7,238,w-16,footer-242);
+    move(kIdcChkMic,16,245,w-32,18);
+    move(kIdcChkSpk,16,267,w-32,18);
+}
+
+void SyncCallState(HWND hwnd) {
+    EnumThreadWindows(GetCurrentThreadId(),NotifyApplet,0);
+    SetWindowTextA(hwnd,g_inCall ? "NetMeeting - 1 Connection" : "NetMeeting - Not in a Call");
+    EnableWindow(GetDlgItem(hwnd,kIdcBtnHangup),g_inCall);
+    EnableMenuItem(GetMenu(hwnd),kIdmCallHangup,g_inCall ? MF_ENABLED : MF_GRAYED);
+    EnableWindow(GetDlgItem(hwnd,kIdcBtnCall),!g_inCall);
+    EnableMenuItem(GetMenu(hwnd),kIdmCallPlace,g_inCall ? MF_GRAYED : MF_ENABLED);
+    SetStatusText(g_inCall ? "In a call (loopback)" : "Not in a call");
+}
+
+void ExplainDemo(HWND owner) {
+    MessageBoxA(owner,"This build supports only a local test call. Choose 127.0.0.1 to run the loopback demo.",
+                "NetMeeting",MB_OK | MB_ICONINFORMATION);
+}
+
+bool IsLoopback(const char *s) {
+    return !lstrcmpiA(s,"127.0.0.1") || !lstrcmpiA(s,"localhost") || !lstrcmpiA(s,"callto:127.0.0.1+type=ip");
+}
+
+INT_PTR CALLBACK DialProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
+    HWND addr = GetDlgItem(dlg,IDC_TO);
+    switch (msg) {
+        case WM_INITDIALOG: {
+            char address[256]{};
+            GetDlgItemTextA(GetParent(dlg),kIdcAddressCombo,address,sizeof(address));
+            SendMessageA(addr,CB_LIMITTEXT,255,0);
+            SendMessageA(addr,CB_ADDSTRING,0,reinterpret_cast<LPARAM>("127.0.0.1"));
+            SetWindowTextA(addr,address);
+            for (const char *kind : {"Automatic","Network"})
+                SendDlgItemMessageA(dlg,IDC_USING,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(kind));
+            SendDlgItemMessageA(dlg,IDC_USING,CB_SETCURSEL,0,0);
+            EnableWindow(GetDlgItem(dlg,IDOK),address[0] != 0);
+            return TRUE;
+        }
+        case WM_HELP:
+            ExplainDemo(dlg);
+            return TRUE;
+        case WM_DRAWITEM:
+            if (wp == IDC_BOOK) {
+                nm::ui::Button(*reinterpret_cast<DRAWITEMSTRUCT *>(lp),Symbol::Book,false);
+                return TRUE;
+            }
+            break;
+        case WM_COMMAND:
+            switch (LOWORD(wp)) {
+                case IDC_TO:
+                    if (HIWORD(wp) == CBN_EDITCHANGE || HIWORD(wp) == CBN_SELCHANGE)
+                        EnableWindow(GetDlgItem(dlg,IDOK),HIWORD(wp) == CBN_SELCHANGE || GetWindowTextLengthA(addr)>0);
+                    return TRUE;
+                case IDC_BOOK:
+                    SendMessageA(addr,CB_SHOWDROPDOWN,TRUE,0);
+                    return TRUE;
+                case IDOK: {
+                    char text[256]{};
+                    GetWindowTextA(addr,text,sizeof(text));
+                    if (!IsLoopback(text)) {
+                        ExplainDemo(dlg);
+                        return TRUE;
+                    }
+                    SetDlgItemTextA(GetParent(dlg),kIdcAddressCombo,text);
+                    EndDialog(dlg,IDOK);
+                    return TRUE;
+                }
+                case IDCANCEL:
+                    EndDialog(dlg,IDCANCEL);
+                    return TRUE;
+            }
+    }
+    return FALSE;
+}
+
+void StartCall(HWND hwnd, bool prompt) {
+    if (g_inCall) return;
+    char address[256]{};
+    GetDlgItemTextA(hwnd,kIdcAddressCombo,address,sizeof(address));
+    if ((prompt || !IsLoopback(address)) &&
+        DialogBoxParamA(g_hInst,MAKEINTRESOURCEA(IDD_DIAL),hwnd,DialProc,0) != IDOK) return;
+    RunLoopbackT120Demo();
+    SyncCallState(hwnd);
+    if (!g_inCall) SetStatusText("Loopback call failed");
+}
+
+void MakeControls(HWND hwnd) {
+    HWND tips = CreateWindowExA(WS_EX_TOPMOST,TOOLTIPS_CLASSA,nullptr,WS_POPUP | TTS_ALWAYSTIP,
+                                0,0,0,0,hwnd,nullptr,g_hInst,nullptr);
+    auto child = [&](int id, const char *cls, const char *title, DWORD style, DWORD ex=0) {
+        HWND h = CreateWindowExA(ex,cls,title,WS_CHILD | style,0,0,0,0,hwnd,
+                                 reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),g_hInst,nullptr);
+        SendMessageA(h,WM_SETFONT,reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)),FALSE);
+        return h;
+    };
+    HWND addr = child(kIdcAddressCombo,"COMBOBOX","",WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWN | CBS_AUTOHSCROLL);
+    SendMessageA(addr,CB_LIMITTEXT,255,0);
+    SendMessageA(addr,CB_ADDSTRING,0,reinterpret_cast<LPARAM>("127.0.0.1"));
+    SendMessageA(addr,CB_ADDSTRING,0,reinterpret_cast<LPARAM>("callto:127.0.0.1+type=ip"));
+    g_hwndVideo = child(kVideo,kVideoWndClass,"",WS_VISIBLE,WS_EX_CLIENTEDGE);
+    for (const auto &tool : kButtons) {
+        HWND btn = child(tool.id,"BUTTON",tool.name,WS_VISIBLE | BS_OWNERDRAW | WS_TABSTOP);
+        TOOLINFOA tip{};
+        tip.cbSize = sizeof(tip);
+        tip.uFlags = TTF_SUBCLASS | TTF_IDISHWND;
+        tip.hwnd = hwnd;
+        tip.uId = reinterpret_cast<UINT_PTR>(btn);
+        tip.lpszText = const_cast<char *>(tool.name);
+        SendMessageA(tips,TTM_ADDTOOLA,0,reinterpret_cast<LPARAM>(&tip));
+    }
+    g_hwndPart = child(kIdcParticipants,WC_LISTVIEWA,"",WS_VISIBLE | WS_TABSTOP | LVS_REPORT |
+                       LVS_SINGLESEL,WS_EX_CLIENTEDGE);
+    ListView_SetExtendedListViewStyle(g_hwndPart,LVS_EX_FULLROWSELECT);
+    HIMAGELIST people = ImageList_Create(16,16,ILC_COLOR24 | ILC_MASK,1,1);
+    HICON person = nm::ui::SmallIcon(Symbol::Person);
+    ImageList_AddIcon(people,person);
+    DestroyIcon(person);
+    ListView_SetImageList(g_hwndPart,people,LVSIL_SMALL);
+    LVCOLUMNA col{};
+    col.mask = LVCF_TEXT | LVCF_WIDTH;
+    col.pszText = const_cast<LPSTR>("Name");
+    col.cx = 220;
+    ListView_InsertColumn(g_hwndPart,0,&col);
+    child(kIdcChkMic,"BUTTON","&Microphone",BS_AUTOCHECKBOX | WS_TABSTOP);
+    child(kIdcChkSpk,"BUTTON","&Speaker",BS_AUTOCHECKBOX | WS_TABSTOP);
+    CheckDlgButton(hwnd,kIdcChkMic,BST_CHECKED);
+    CheckDlgButton(hwnd,kIdcChkSpk,BST_CHECKED);
+    g_hwndLog = child(kIdcLog,"EDIT","",WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL |
+                       ES_READONLY,WS_EX_CLIENTEDGE);
+    g_hwndStatus = child(kIdcStatusBar,STATUSCLASSNAMEA,"",WS_VISIBLE);
+    Layout(hwnd);
+    SendMessageA(g_hwndStatus,SB_SETTEXTA,1 | SBT_OWNERDRAW,0);
+    AppendLog("NetMeeting 3.01 (clean-room build)");
+    AppendLog("Only local loopback calling is supported.");
+    AppendLog(g_splash ? "Artwork: matched local conf.exe (3.01)." : "Artwork: built-in GDI.");
+    if (g_demoMode) RunLoopbackT120Demo();
+    SyncCallState(hwnd);
+    if (g_openApplets) {
+        LaunchDllApplet("nmchat.dll",g_chatLoader,{298,12});
+        LaunchDllApplet("nmwb.dll",g_wbLoader,{298,340});
+    }
 }
 
 LRESULT CALLBACK ConfWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
-        case WM_CREATE: {
-            HFONT hFont = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
-
-            // Top Call Bar
-            HWND hLbl = CreateWindowExA(0, "STATIC", "Call:", WS_CHILD | WS_VISIBLE,
-                                        10, 12, 34, 18, hwnd, NULL, g_hInst, NULL);
-            SendMessageA(hLbl, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), TRUE);
-
-            HWND hAddr = CreateWindowExA(0, "COMBOBOX", "",
-                                         WS_CHILD | WS_VISIBLE | CBS_DROPDOWN | CBS_AUTOHSCROLL,
-                                         46, 8, 210, 120, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdcAddressCombo)), g_hInst, NULL);
-            SendMessageA(hAddr, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), TRUE);
-            SendMessageA(hAddr, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>("callto:127.0.0.1+type=ip"));
-            SendMessageA(hAddr, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>("ils.vintagehive.local"));
-            SendMessageA(hAddr, CB_SETCURSEL, 0, 0);
-
-            auto mkBtn = [&](int id, const char *txt, int x, int y, int w, int h) {
-                HWND b = CreateWindowExA(0, "BUTTON", txt, WS_CHILD | WS_VISIBLE,
-                                         x, y, w, h, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), g_hInst, NULL);
-                SendMessageA(b, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), TRUE);
-                return b;
-            };
-            mkBtn(kIdcBtnCall,   "Place Call", 262, 7, 74, 24);
-            mkBtn(kIdcBtnHangup, "Hang Up",    340, 7, 66, 24);
-            mkBtn(kIdcBtnDir,    "Directory",  410, 7, 68, 24);
-
-            // Left: Remote Video frame + Mic/Speaker toggles
-            g_hwndVideo = CreateWindowExA(0, kVideoWndClass, "", WS_CHILD | WS_VISIBLE,
-                                          10, 40, 196, 152, hwnd, NULL, g_hInst, NULL);
-
-            HWND hMic = CreateWindowExA(0, "BUTTON", "Mic Active", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
-                                        12, 198, 92, 18, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdcChkMic)), g_hInst, NULL);
-            HWND hSpk = CreateWindowExA(0, "BUTTON", "Speaker", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
-                                        110, 198, 92, 18, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdcChkSpk)), g_hInst, NULL);
-            SendMessageA(hMic, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), TRUE);
-            SendMessageA(hSpk, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), TRUE);
-            SendMessageA(hMic, BM_SETCHECK, BST_CHECKED, 0);
-            SendMessageA(hSpk, BM_SETCHECK, BST_CHECKED, 0);
-
-            // Right: Participants ListView
-            g_hwndPart = CreateWindowExA(
-                WS_EX_CLIENTEDGE, WC_LISTVIEWA, "",
-                WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL,
-                214, 40, 264, 174, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdcParticipants)), g_hInst, NULL);
-            SendMessageA(g_hwndPart, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), TRUE);
-            ListView_SetExtendedListViewStyle(g_hwndPart, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES);
-
-            struct ColDef { const char *title; int w; };
-            static constexpr ColDef kCols[] = {{"Participant", 112}, {"Audio", 44}, {"Video", 50}, {"Share", 52}};
-            for (int i = 0; i < 4; ++i) {
-                LVCOLUMNA c{};
-                c.mask = LVCF_TEXT | LVCF_WIDTH;
-                c.pszText = const_cast<LPSTR>(kCols[i].title);
-                c.cx = kCols[i].w;
-                ListView_InsertColumn(g_hwndPart, i, &c);
-            }
-
-            // Bottom applet toolbar
-            mkBtn(kIdcBtnShare, "Share Program", 10,  224, 108, 26);
-            mkBtn(kIdcBtnChat,  "Chat",          124, 224, 82,  26);
-            mkBtn(kIdcBtnWb,    "Whiteboard",    212, 224, 96,  26);
-            mkBtn(kIdcBtnFt,    "Transfer Files",314, 224, 108, 26);
-
-            // Protocol / COM activity log
-            g_hwndLog = CreateWindowExA(
-                WS_EX_CLIENTEDGE, "EDIT", "",
-                WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY,
-                10, 258, 468, 92, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdcLog)), g_hInst, NULL);
-            SendMessageA(g_hwndLog, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), TRUE);
-
-            g_hwndStatus = CreateWindowExA(
-                0, STATUSCLASSNAMEA, "Not in a call | CLSID_NmManager Ready",
-                WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP,
-                0, 0, 0, 0, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdcStatusBar)), g_hInst, NULL);
-            SendMessageA(g_hwndStatus, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), TRUE);
-
-            AppendLog("Microsoft NetMeeting 3.01 (Decomp 4.4.3399.0)");
-            AppendLog("COM LocalServer32: CLSID_NmManager registered; 11 DLLs (50/50 export parity)");
-
-            if (g_demoMode) {
-                RunLoopbackT120Demo();
-            } else {
-                AddParticipant("Vespera (Local)", "Ready", "Ready", "WDDM");
-            }
-            if (g_openApplets) {
-                LaunchDllApplet("nmchat.dll", g_chatLoader, {542, 24});
-                LaunchDllApplet("nmwb.dll",   g_wbLoader,   {542, 308});
-            }
+        case WM_GETMINMAXINFO: {
+            RECT minSize{0,0,244,366};
+            AdjustWindowRectEx(&minSize,kMainStyle,TRUE,0);
+            auto *limits = reinterpret_cast<MINMAXINFO *>(lParam);
+            limits->ptMinTrackSize = {minSize.right-minSize.left,minSize.bottom-minSize.top};
             return 0;
+        }
+        case WM_CREATE:
+            MakeControls(hwnd);
+            return 0;
+        case WM_SIZE:
+            if (wParam != SIZE_MINIMIZED && g_hwndStatus) Layout(hwnd);
+            return 0;
+        case WM_DRAWITEM: {
+            auto &item = *reinterpret_cast<DRAWITEMSTRUCT *>(lParam);
+            if (item.CtlID == kIdcStatusBar) {
+                nm::ui::Glyph(item.hDC,Symbol::Computers,item.rcItem.left+9,item.rcItem.top-1);
+                return TRUE;
+            }
+            for (const auto &tool : kButtons) {
+                if (item.CtlID == static_cast<UINT>(tool.id)) {
+                    bool audio = tool.id == kAudio && g_panel == kAudio;
+                    if (tool.strip) nm::art::DrawButton(item,tool.strip,audio ? 1 : 0);
+                    else nm::ui::Button(item,tool.icon,true,audio);
+                    return TRUE;
+                }
+            }
+            break;
         }
         case WM_COMMAND:
             switch (LOWORD(wParam)) {
                 case kIdcBtnCall:
                 case kIdmCallPlace:
-                    RunLoopbackT120Demo();
+                    StartCall(hwnd,LOWORD(wParam) == kIdmCallPlace);
                     return 0;
                 case kIdcBtnHangup:
                 case kIdmCallHangup:
                     g_inCall = false;
                     ListView_DeleteAllItems(g_hwndPart);
-                    AddParticipant("Vespera (Local)", "Ready", "Ready", "WDDM");
-                    SetStatusText("Not in a call");
+                    SyncCallState(hwnd);
                     AppendLog("[Call] Disconnected.");
-                    if (g_hwndVideo) InvalidateRect(g_hwndVideo, NULL, TRUE);
+                    return 0;
+                case kPeople:
+                case kLog:
+                case kAudio:
+                    SelectPanel(hwnd,g_panel == LOWORD(wParam) ? kPeople : LOWORD(wParam));
+                    return 0;
+                case kStatus: {
+                    bool show = !IsWindowVisible(g_hwndStatus);
+                    ShowWindow(g_hwndStatus,show ? SW_SHOW : SW_HIDE);
+                    CheckMenuItem(GetMenu(hwnd),kStatus,show ? MF_CHECKED : MF_UNCHECKED);
+                    Layout(hwnd);
+                    return 0;
+                }
+                case kAlwaysOnTop: {
+                    bool top = !(GetWindowLongPtrA(hwnd,GWL_EXSTYLE) & WS_EX_TOPMOST);
+                    SetWindowPos(hwnd,top ? HWND_TOPMOST : HWND_NOTOPMOST,0,0,0,0,SWP_NOMOVE | SWP_NOSIZE);
+                    CheckMenuItem(GetMenu(hwnd),kAlwaysOnTop,top ? MF_CHECKED : MF_UNCHECKED);
+                    return 0;
+                }
+                case kIdcBtnDir:
+                    SendDlgItemMessageA(hwnd,kIdcAddressCombo,CB_SHOWDROPDOWN,TRUE,0);
                     return 0;
                 case kIdcBtnChat:
                 case kIdmToolChat:
-                    LaunchDllApplet("nmchat.dll", g_chatLoader, {542, 24});
+                    LaunchDllApplet("nmchat.dll",g_chatLoader,{298,12});
                     return 0;
                 case kIdcBtnWb:
                 case kIdmToolWb:
-                    LaunchDllApplet("nmwb.dll", g_wbLoader, {542, 308});
+                    LaunchDllApplet("nmwb.dll",g_wbLoader,{298,340});
                     return 0;
                 case kIdcBtnShare:
                 case kIdmToolShare:
-                    AppendLog("[Sharing] nmasnt.dll WDDM user-mode PrintWindow backend active.");
-                    return 0;
                 case kIdcBtnFt:
-                    AppendLog("[T.127] nmft.dll CreateAppletLoaderInterface ready.");
+                case kPlay:
+                case kInset:
+                    MessageBoxA(hwnd,"This tool is unavailable in the local loopback build.",
+                                "NetMeeting",MB_OK | MB_ICONINFORMATION);
                     return 0;
                 case kIdmCallExit:
                     DestroyWindow(hwnd);
                     return 0;
                 case kIdmHelpAbout:
-                    MessageBoxA(hwnd, "Microsoft NetMeeting 3.01 (4.4.3399.0) Clean-Room Decomp", "About NetMeeting", MB_OK | MB_ICONINFORMATION);
+                    MessageBoxA(hwnd,"NetMeeting 3.01 (4.4.3399.0)\nClean-room reconstruction. Local calls only.",
+                                "About NetMeeting",MB_OK | MB_ICONINFORMATION);
                     return 0;
             }
             break;
@@ -531,10 +727,8 @@ LRESULT CALLBACK ConfWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
             if (g_wbLoader)   { g_wbLoader->AppletCleanup(0);   g_wbLoader->ReleaseInterface();   g_wbLoader   = nullptr; }
             PostQuitMessage(0);
             return 0;
-        default:
-            return DefWindowProcA(hwnd, msg, wParam, lParam);
     }
-    return DefWindowProcA(hwnd, msg, wParam, lParam);
+    return DefWindowProcA(hwnd,msg,wParam,lParam);
 }
 
 } // namespace
@@ -562,6 +756,13 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /*hPrev*/, LPSTR lpCmdLine, in
     wc.hInstance     = hInstance;
     wc.hCursor       = LoadCursorA(NULL, IDC_ARROW);
     wc.hbrBackground = GetSysColorBrush(COLOR_BTNFACE);
+    {
+        nm::art::Resources art(nm::art::host);
+        g_splash = art.Bitmap(202);
+        for (auto &tool : kButtons) tool.strip = art.Bitmap(tool.resource);
+        wc.hIconSm = art.Icon(2);
+        if (!wc.hIconSm) wc.hIconSm = nm::ui::SmallIcon(Symbol::Computers);
+    }
     wc.lpszClassName = kMainWndClass;
     RegisterClassExA(&wc);
 
@@ -574,23 +775,45 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /*hPrev*/, LPSTR lpCmdLine, in
     wcVid.lpszClassName = kVideoWndClass;
     RegisterClassExA(&wcVid);
 
+    RECT initial{0,0,244,433};
+    AdjustWindowRectEx(&initial,kMainStyle,TRUE,0);
     g_hwndMain = CreateWindowExA(
-        0, kMainWndClass, "NetMeeting 3.01 (Decomp)",
-        WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX,
-        24, 24, 502, 430,
+        0, kMainWndClass, "NetMeeting - Not in a Call", kMainStyle,
+        24, 24, initial.right-initial.left, initial.bottom-initial.top,
         NULL, BuildMainMenu(), hInstance, NULL);
 
     if (g_hwndMain) {
         ShowWindow(g_hwndMain, nCmdShow);
         UpdateWindow(g_hwndMain);
 
+        HACCEL keys = LoadAcceleratorsA(hInstance,MAKEINTRESOURCEA(IDR_KEYS));
+        HWND address = GetDlgItem(g_hwndMain,kIdcAddressCombo);
+        SetFocus(address);
         MSG msg{};
         while (GetMessageA(&msg, NULL, 0, 0) > 0) {
+            if ((msg.hwnd == g_hwndMain || IsChild(g_hwndMain,msg.hwnd)) &&
+                TranslateAcceleratorA(g_hwndMain,keys,&msg)) continue;
+            if (msg.message == WM_KEYDOWN && msg.wParam == VK_RETURN &&
+                (msg.hwnd == address || IsChild(address,msg.hwnd)) &&
+                !SendMessageA(address,CB_GETDROPPEDSTATE,0,0)) {
+                StartCall(g_hwndMain,false);
+                continue;
+            }
+            HWND root = GetAncestor(msg.hwnd,GA_ROOT);
+            if (root == g_hwndMain && IsDialogMessageA(root,&msg)) continue;
+            if (root && root != g_hwndMain && msg.message == WM_KEYDOWN && msg.wParam == VK_TAB) {
+                char name[48]{};
+                GetClassNameA(root,name,sizeof(name));
+                if (!lstrcmpA(name,"NmT120ChatClass") && IsDialogMessageA(root,&msg)) continue;
+            }
             TranslateMessage(&msg);
             DispatchMessageA(&msg);
         }
     }
 
+    DestroyIcon(wc.hIconSm);
+    if (g_splash) DeleteObject(g_splash);
+    for (auto &tool : kButtons) if (tool.strip) DeleteObject(tool.strip);
     if (dwReg) CoRevokeClassObject(dwReg);
     WSACleanup();
     CoUninitialize();

@@ -1,0 +1,113 @@
+// Optional integration smoke test for an isolated desktop. Only inspects windows
+// belonging to the rebuilt process started here. No input simulation or capture.
+#include <windows.h>
+#include <commctrl.h>
+#include <cstdio>
+#include <string>
+
+namespace {
+struct Query {
+    const char *className;
+    HWND result{};
+};
+
+BOOL CALLBACK MatchWindow(HWND hwnd, LPARAM data) {
+    auto &query = *reinterpret_cast<Query *>(data);
+    char cls[64]{};
+    GetClassNameA(hwnd,cls,sizeof(cls));
+    if (lstrcmpA(cls,query.className)) return TRUE;
+    query.result = hwnd;
+    return FALSE;
+}
+
+HWND WaitFor(DWORD thread, const char *name) {
+    Query q{name};
+    for (int i=0; i<100; ++i) {
+        EnumThreadWindows(thread,MatchWindow,reinterpret_cast<LPARAM>(&q));
+        if (q.result && IsWindowVisible(q.result)) return q.result;
+        Sleep(50);
+    }
+    return nullptr;
+}
+
+std::string Text(HWND wnd) {
+    char s[4096]{};
+    SendMessageA(wnd,WM_GETTEXT,sizeof(s),reinterpret_cast<LPARAM>(s));
+    return s;
+}
+
+#define CHECK(condition) do { if (!(condition)) { \
+    std::fprintf(stderr,"Check failed at %d: %s\n",__LINE__,#condition); return false; } } while (false)
+
+bool Verify(DWORD thread, bool artwork) {
+    HWND main = WaitFor(thread,"MPWClass");
+    HWND chat = WaitFor(thread,"NmT120ChatClass");
+    HWND board = WaitFor(thread,"NmT126WhiteboardClass");
+    CHECK(main && chat && board);
+    HWND list = GetDlgItem(main,1005), log = GetDlgItem(main,1006);
+    CHECK(Text(main)=="NetMeeting - Not in a Call");
+    CHECK(Text(chat)=="Chat - Not in a call");
+    CHECK(Text(board)=="Untitled - Whiteboard - Not in a call");
+    CHECK(IsWindowVisible(list) && ListView_GetItemCount(list)==0 && !IsWindowVisible(log));
+    CHECK(!IsWindowEnabled(GetDlgItem(main,1003)));
+    SendMessageA(main,WM_COMMAND,2302,0);
+    CHECK(IsWindowVisible(log) && !IsWindowVisible(list));
+    CHECK(Text(log).find(artwork ? "matched local conf.exe" : "built-in GDI")!=std::string::npos);
+    SendMessageA(main,WM_COMMAND,1017,0);
+    CHECK(IsWindowVisible(GetDlgItem(main,1011)) && !IsWindowVisible(log));
+    SendMessageA(main,WM_COMMAND,1017,0);
+    CHECK(IsWindowVisible(list));
+    SetWindowPos(main,nullptr,0,0,330,540,SWP_NOMOVE | SWP_NOZORDER);
+    RECT video{}, people{}, tools{};
+    GetWindowRect(GetDlgItem(main,1014),&video);
+    GetWindowRect(list,&people);
+    GetWindowRect(GetDlgItem(main,1007),&tools);
+    CHECK(video.bottom<people.top && people.bottom<tools.top && people.right-people.left>250);
+
+    PostMessageA(main,WM_COMMAND,2001,0);
+    HWND dial = WaitFor(thread,"#32770");
+    CHECK(dial && Text(dial)=="Place A Call");
+    CHECK(!IsWindowEnabled(GetDlgItem(dial,IDOK)));
+    CHECK(!IsWindowEnabled(GetDlgItem(dial,3003)));
+    SendMessageA(dial,WM_COMMAND,IDCANCEL,0);
+    CHECK(ListView_GetItemCount(list)==0);
+    SendMessageA(GetDlgItem(main,1001),WM_SETTEXT,0,reinterpret_cast<LPARAM>("127.0.0.1"));
+    SendMessageA(main,WM_COMMAND,1002,0);
+    CHECK(Text(main)=="NetMeeting - 1 Connection");
+    CHECK(ListView_GetItemCount(list)==2 && IsWindowEnabled(GetDlgItem(main,1003)));
+    CHECK(Text(chat)=="Chat - chatting with 1 other(s)");
+    CHECK(Text(board).find("using whiteboard with 1 other(s)")!=std::string::npos);
+    SendMessageA(GetDlgItem(chat,302),WM_SETTEXT,0,reinterpret_cast<LPARAM>("Hello loopback"));
+    SendMessageA(chat,WM_COMMAND,303,0);
+    CHECK(Text(GetDlgItem(chat,301)).find("Hello loopback")!=std::string::npos);
+    CHECK(Text(GetDlgItem(chat,302)).empty());
+    SendMessageA(main,WM_COMMAND,1003,0);
+    CHECK(ListView_GetItemCount(list)==0 && Text(main)=="NetMeeting - Not in a Call");
+    CHECK(Text(chat)=="Chat - Not in a call" && Text(board)=="Untitled - Whiteboard - Not in a call");
+    return true;
+}
+} // namespace
+
+int main(int argc, char **argv) {
+    bool artwork = argc==2 && !lstrcmpA(argv[1],"--expect-artwork");
+    wchar_t self[MAX_PATH]{};
+    DWORD n = GetModuleFileNameW(nullptr,self,MAX_PATH);
+    if (!n || n>=MAX_PATH) return 2;
+    std::wstring path(self);
+    path.resize(path.find_last_of(L'\\')+1);
+    path += L"conf.exe";
+    wchar_t command[] = L"conf.exe --applets";
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION child{};
+    if (!CreateProcessW(path.c_str(),command,nullptr,nullptr,FALSE,0,nullptr,nullptr,&startup,&child)) return 2;
+    bool ok = Verify(child.dwThreadId,artwork);
+    Query host{"MPWClass"};
+    EnumThreadWindows(child.dwThreadId,MatchWindow,reinterpret_cast<LPARAM>(&host));
+    if (host.result) PostMessageA(host.result,WM_CLOSE,0,0);
+    if (WaitForSingleObject(child.hProcess,5000)!=WAIT_OBJECT_0) ok = false;
+    CloseHandle(child.hThread);
+    CloseHandle(child.hProcess);
+    if (ok) std::puts("NetMeeting UI checks passed.");
+    return ok ? 0 : 1;
+}

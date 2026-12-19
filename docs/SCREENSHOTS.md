@@ -1,55 +1,72 @@
-# NetMeeting 3.01 Screenshots & Visual Gallery
+# NetMeeting 3.01 windows
 
-All screenshots below are **live captures of our clean-room rebuilt Win32 x86 binaries** compiled with `i686-w64-mingw32-g++` (statically linked with `-static-libgcc -static-libstdc++ -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic`) and executed natively under Wine 10 (`wine64 explorer /desktop=...`) on a headless Xvfb display. No original Microsoft icons, bitmaps, sounds, or binaries are used.
+These images show the rebuilt x86 Win32 program and DLLs running on an isolated Wine 10 desktop under Xvfb. All three use the built-in GDI drawings. The original files and their artwork stay outside this repository.
 
----
+## Call window
 
-## 1. Main Call Window (`conf.exe --demo`)
+![Rebuilt idle call window](screenshots/netmeeting-main.png)
 
-![NetMeeting 3.01 Main Call Window](screenshots/netmeeting-main.png)
+The blank address box and participant list are intentional. The phone button opens **Place A Call** when no address is set. **Call → New Call** or **Ctrl+N** opens it directly. The book buttons offer local addresses. The previous always-visible protocol output is available under **View → Activity Log**. The audio button switches between people and the microphone and speaker checkboxes. **View → Status Bar** and **Always on Top** work independently.
 
-**What is running live in this screenshot:**
-- `conf.exe` registers `CLSID_NmManager` (`{068B0700-718C-11D0-8B1A-00A0C91BC90E}`) as a COM `LocalServer32` exposing `IInternalConfExe`.
-- `--demo` spawns a real localhost WinSock2 TCP server and executes an end-to-end **ITU-T T.120 conference join**:
-  1. RFC 1006 TPKT framing (`version=3`)
-  2. ISO 8073 X.224 `CR` -> `CC` connection handshake
-  3. T.125 MCS `Connect-Initial` -> `Connect-Response` carrying T.124 GCC (`{0.0.20.124.0.1}`) `ConferenceCreateRequest` for room `RetroLAN`
-- Populates the remote video panel (GDI H.263 QCIF placeholder + audio VU meter), Participants `ListView`, protocol log (`[T.120]` + `[ILS]` `rtPerson` filter), and status bar.
+![Place A Call with the Call button disabled until an address is entered](screenshots/netmeeting-call.png)
 
----
+Use `127.0.0.1`, `localhost` or `callto:127.0.0.1+type=ip` for the existing WinSock loopback handshake. The demo exchanges TPKT, X.224 and MCS/GCC frames with a local peer. The two participant names are examples. Hang Up clears the list and updates all three captions. No external destination is dialed. The connection count represents the demo state after the handshake.
 
-## 2. Live T.120 Chat (`nmchat.dll`) & T.126 Whiteboard (`nmwb.dll`) Applets
+## Chat and Whiteboard
 
-![NetMeeting 3.01 with Live Chat and T.126 Whiteboard Applets](screenshots/netmeeting-chat-whiteboard.png)
+![Typed Chat message and two shapes drawn with Whiteboard](screenshots/netmeeting-chat-whiteboard.png)
 
-**What is running live in this screenshot:**
-- `conf.exe --demo --applets` dynamically loads our rebuilt **`nmchat.dll`** (`@1 CreateAppletLoaderInterface`) and **`nmwb.dll`** (`@1 CreateAppletLoaderInterface`) via `LoadLibraryA` / `GetProcAddress` and invokes `IAppletLoader::AppletInvoke`.
-- **`Chat - NetMeeting 3.01` (`nmchat.dll`):** Seeds its transcript by encoding and decoding genuine UTF-16LE NetMeeting T.120 Chat PDUs (`encode_nm_chat_pdu` / `decode_nm_chat_pdu`), complete with `&File` / `&Edit` / `&View` menus, `Message:` input, `Send to:` recipient selector, and MCS Channel status bar.
-- **`Whiteboard - NetMeeting 3.01` (`nmwb.dll`):** Interactive classic Win32 GDI vector whiteboard with 7 left-rail tools (`Sel`, `Pen`, `HiL`, `Line`, `Rect`, `Oval`, `Text`), 8 color swatches, freehand mouse drawing, `Page 1 of 1` footer, and an original architectural vector diagram.
+- **Ctrl+T** opens Chat. The message editor supports Enter to send and Shift+Enter for a new line. Message display uses the local T.120 PDU encode/decode path. With the demo inactive, typed messages appear as local previews.
+- **Ctrl+W** opens Whiteboard. The two-column toolbox supports pen, highlighter, line, hollow and filled rectangles and ellipses. The palette, four pen widths, scroll bars, Undo and Clear Page work locally. The highlighter draws an opaque yellow stroke.
+- `conf.exe --applets` opens both applets at startup. Add `--demo` to run the loopback handshake and show sample content. Ordinary launches start with an empty document and transcript.
 
----
+## Reference points and limits
 
-## 3. Clean-Room Module & Export Parity Architecture
+The main window follows [Prentice Hall, 2001, figures 2.15–2.16](https://kahedu.edu.in/naac/C-3/Additional%20documents/E-content/2949.pdf#page=62). The 250 × 474 screenshot informed a 244 × 433 client area at 96 DPI. The title bar, borders, fonts and menu height follow the system theme. Measurements of the local 4.4.3399.0 dialog resource 1400 confirmed a 204 × 106 dialog-unit template. The [UNIKOM NetMeeting examples, pages 38–41](https://repository.unikom.ac.id/35282/1/1-Konsep%20Dasar%20Jaringan%20Komputer-Materi.pdf#page=41) show a 326 × 314 Chat and a 563 × 408 Whiteboard. The application uses those initial outer dimensions and resizes the controls.
 
-![NetMeeting 3.01 Clean-Room Architecture Graph](screenshots/architecture-graph.png)
+This is a partial reconstruction. Full directory lookup, hosting, secure or remote calls, media capture, program sharing, file transfer and multi-user delivery remain unavailable. Audio checkboxes store UI state only. Some menu items, drawing tools, file operations and page controls remain unavailable. The additional Activity Log and explicit loopback indications are project-specific. Native Windows themes and high-DPI settings have not been tested.
 
-Generated reproducibly from [diagrams/architecture.dot](diagrams/architecture.dot) via Graphviz (`dot -Tpng -Gdpi=150`), showing all **16 standalone Win32 binaries** (5 EXEs + 11 DLLs, **50/50 exact ordinal+name export parity**) and the WDDM user-mode `nmasnt.dll` modernization seam replacing legacy ring-0 `mnmdd.sys`.
+## Optional original artwork
 
----
+To use an existing local English 3.01 build, set `NETMEETING_ARTWORK_DIR` to the **directory of the originals** on a local fixed drive. Keep the rebuilt binaries in a separate directory. For example, from the rebuilt program's directory in PowerShell use
 
-## Reproducing Captures Locally (Linux + Wine + Xvfb)
+```powershell
+$env:NETMEETING_ARTWORK_DIR = 'C:\LocalReferences\NetMeeting301'
+.\conf.exe --applets
+```
+
+The host and each applet independently check the file name and SHA-256 on launch. Matching files are mapped as image resources and data only. The loader reads icons and bitmap strips in memory, with no installer, extraction cache or download. Unset the variable to return to the independent GDI drawings. Missing and mismatched files also fall back independently. **View → Activity Log** indicates which artwork the main window used.
+
+| Original file | Resource use | Accepted SHA-256 |
+| --- | --- | --- |
+| `conf.exe` | Splash, main toolbar and icon | `56394e6f1598a92f392819dbf59386b0549d24ef8e08dcc6a42de59dd68e82e4` |
+| `nmchat.dll` | Send button and icon | `3f808d069a6430d2b57538b7d414685ccc01b6b590c08a9539bc9c25ff5e2057` |
+| `nmwb.dll` | Toolbox strip and icon | `bf7415a4943a15c4827514934bb001d86001dec47081181c360894ec48b345ea` |
+
+## Verification
+
+Build outside the checkout. On Linux with MinGW, CMake, Wine and Xvfb available, run
 
 ```bash
-# 1. Cross-compile standalone Win32 binaries
-cmake -S . -B build-win32 -GNinja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake
-cmake --build build-win32
+work=$(mktemp -d)
+cmake -S . -B "$work/win" -GNinja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake
+cmake --build "$work/win" -j2
+cmake --build "$work/win" --target test_netmeeting_gui -j2
+cmake -S . -B "$work/native" -GNinja
+cmake --build "$work/native" -j2
+ctest --test-dir "$work/native" --output-on-failure
 
-# 2. Capture live Win32 windows under headless Xvfb + Wine 10
-Xvfb :97 -screen 0 1070x668x24 -ac -noreset &
-(cd build-win32 && DISPLAY=:97 WINEDEBUG=-all wine64 explorer /desktop=Win32,1070x668 conf.exe --demo --applets) &
-sleep 5
-ffmpeg -y -f x11grab -draw_mouse 0 -video_size 1070x668 -i :97 -vframes 1 docs/screenshots/netmeeting-chat-whiteboard.png
-
-# 3. Regenerate the architecture graph
-dot -Tpng -Gdpi=150 docs/diagrams/architecture.dot -o docs/screenshots/architecture-graph.png
+export WINEPREFIX="$work/wine" WINEDEBUG=-all
+unset NETMEETING_ARTWORK_DIR
+timeout 90s xvfb-run -a wine64 "$work/win/test_netmeeting_gui.exe"
 ```
+
+The GUI test starts its sibling rebuilt `conf.exe`, checks the idle state, panel switching, resize geometry, dialog cancellation, loopback call, participant count, Chat round trip and hang-up transitions. With a matching original host configured, add `--expect-artwork` to the test command. With mismatched files, run without that argument to check fallback.
+
+On Wine 10 these checks passed with no configured artwork, with matching files, and with same-named mismatched files. A separate in-memory comparison found matching colored pixels on the splash, the Whiteboard launch button, the Chat send button and the pen icon with originals enabled. These samples do not establish full pixel parity.
+
+## Module overview
+
+![Architecture graph](screenshots/architecture-graph.png)
+
+The architecture diagram is generated from [diagrams/architecture.dot](diagrams/architecture.dot) with Graphviz.

@@ -12,8 +12,12 @@
 #include <string>
 
 #include "mcs_gcc.h"
+#include "nm_ui.h"
+#include "nm_artwork.h"
 
 namespace {
+
+HBITMAP g_strip{};
 
 constexpr const char *kChatWndClass = "NmT120ChatClass";
 constexpr int kIdcTranscript = 301;
@@ -36,122 +40,172 @@ void AppendTranscript(HWND hwnd, const std::string &line) {
 }
 
 HMENU BuildChatMenu() {
-    HMENU hRoot = CreateMenu();
-    HMENU hFile = CreatePopupMenu();
-    AppendMenuA(hFile, MF_STRING, 101, "&Save");
-    AppendMenuA(hFile, MF_STRING, 102, "Save &As...");
-    AppendMenuA(hFile, MF_SEPARATOR, 0, NULL);
-    AppendMenuA(hFile, MF_STRING, 103, "E&xit");
+    HMENU menu = CreateMenu();
+    auto add = [&](const char *name) {
+        HMENU sub = CreatePopupMenu();
+        AppendMenuA(menu,MF_POPUP,reinterpret_cast<UINT_PTR>(sub),name);
+        return sub;
+    };
+    HMENU file = add("&File");
+    AppendMenuA(file,MF_STRING,kIdcSendBtn,"S&end Message\tEnter");
+    AppendMenuA(file,MF_SEPARATOR,0,nullptr);
+    AppendMenuA(file,MF_GRAYED,0,"&Save");
+    AppendMenuA(file,MF_GRAYED,0,"Save &As...");
+    AppendMenuA(file,MF_GRAYED,0,"&Print");
+    AppendMenuA(file,MF_SEPARATOR,0,nullptr);
+    AppendMenuA(file,MF_STRING,103,"E&xit");
 
-    HMENU hEdit = CreatePopupMenu();
-    AppendMenuA(hEdit, MF_STRING, 201, "Cu&t");
-    AppendMenuA(hEdit, MF_STRING, 202, "&Copy");
-    AppendMenuA(hEdit, MF_STRING, 203, "&Paste");
-    AppendMenuA(hEdit, MF_SEPARATOR, 0, NULL);
-    AppendMenuA(hEdit, MF_STRING, 204, "C&lear All");
+    HMENU edit = add("&Edit");
+    AppendMenuA(edit,MF_STRING,201,"Cu&t\tCtrl+X");
+    AppendMenuA(edit,MF_STRING,202,"&Copy\tCtrl+C");
+    AppendMenuA(edit,MF_STRING,203,"&Paste\tCtrl+V");
+    AppendMenuA(edit,MF_SEPARATOR,0,nullptr);
+    AppendMenuA(edit,MF_STRING,204,"C&lear All");
 
-    HMENU hView = CreatePopupMenu();
-    AppendMenuA(hView, MF_STRING | MF_CHECKED, 301, "&Status Bar");
-    AppendMenuA(hView, MF_STRING, 302, "&Options...");
+    HMENU view = add("&View");
+    AppendMenuA(view,MF_CHECKED,401,"&Status Bar");
+    AppendMenuA(view,MF_GRAYED,0,"&Edit Window");
+    AppendMenuA(view,MF_GRAYED,0,"&Options...");
+    AppendMenuA(add("&Help"),MF_STRING,501,"&About Chat");
+    return menu;
+}
 
-    AppendMenuA(hRoot, MF_POPUP, reinterpret_cast<UINT_PTR>(hFile), "&File");
-    AppendMenuA(hRoot, MF_POPUP, reinterpret_cast<UINT_PTR>(hEdit), "&Edit");
-    AppendMenuA(hRoot, MF_POPUP, reinterpret_cast<UINT_PTR>(hView), "&View");
-    return hRoot;
+LRESULT CALLBACK MessageProc(HWND edit, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+    if (msg == WM_CHAR && wp == '\r' && !(GetKeyState(VK_SHIFT) & 0x8000)) {
+        SendMessageA(GetParent(edit),WM_COMMAND,kIdcSendBtn,0);
+        return 0;
+    }
+    return DefSubclassProc(edit,msg,wp,lp);
+}
+
+void ChatLayout(HWND hwnd) {
+    HWND status = GetDlgItem(hwnd,kIdcStatus);
+    SendMessageA(status,WM_SIZE,0,0);
+    RECT client{}, sb{};
+    GetClientRect(hwnd,&client);
+    if (GetWindowLongPtrA(status,GWL_STYLE) & WS_VISIBLE)
+        GetWindowRect(status,&sb);
+    int w = client.right, y = client.bottom - (sb.bottom - sb.top);
+    auto move = [&](int id, int x, int top, int width, int height) {
+        MoveWindow(GetDlgItem(hwnd,id),x,top,width,height,TRUE);
+    };
+    move(kIdcTranscript,0,0,w,y-122);
+    move(kIdcLblMsg,1,y-115,w-2,16);
+    move(kIdcMessage,1,y-97,w-55,46);
+    move(kIdcSendBtn,w-46,y-97,46,46);
+    move(kIdcLblTo,1,y-44,w-2,16);
+    move(kIdcSendTo,1,y-27,w-2,90);
 }
 
 LRESULT CALLBACK ChatWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    HWND edit = GetDlgItem(hwnd,kIdcMessage);
+    HWND transcript = GetDlgItem(hwnd,kIdcTranscript);
+    HWND to = GetDlgItem(hwnd,kIdcSendTo);
+    HWND status = GetDlgItem(hwnd,kIdcStatus);
     switch (msg) {
+        case WM_GETMINMAXINFO:
+            reinterpret_cast<MINMAXINFO *>(lParam)->ptMinTrackSize = {238,246};
+            return 0;
         case WM_CREATE: {
-            HFONT hFont = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
-
-            HWND hTrans = CreateWindowExA(
-                WS_EX_CLIENTEDGE, "EDIT", "",
-                WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY,
-                8, 8, 400, 150, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdcTranscript)), g_hInst, NULL);
-            SendMessageA(hTrans, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), TRUE);
-
-            HWND hLblMsg = CreateWindowExA(0, "STATIC", "Message:", WS_CHILD | WS_VISIBLE,
-                                           8, 166, 62, 18, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdcLblMsg)), g_hInst, NULL);
-            SendMessageA(hLblMsg, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), TRUE);
-
-            HWND hMsg = CreateWindowExA(
-                WS_EX_CLIENTEDGE, "EDIT", "",
-                WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
-                72, 164, 260, 22, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdcMessage)), g_hInst, NULL);
-            SendMessageA(hMsg, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), TRUE);
-
-            HWND hSend = CreateWindowExA(
-                0, "BUTTON", "S&end",
-                WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON,
-                338, 163, 70, 24, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdcSendBtn)), g_hInst, NULL);
-            SendMessageA(hSend, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), TRUE);
-
-            HWND hLblTo = CreateWindowExA(0, "STATIC", "Send to:", WS_CHILD | WS_VISIBLE,
-                                          8, 196, 62, 18, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdcLblTo)), g_hInst, NULL);
-            SendMessageA(hLblTo, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), TRUE);
-
-            HWND hTo = CreateWindowExA(
-                0, "COMBOBOX", "",
-                WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST,
-                72, 192, 260, 100, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdcSendTo)), g_hInst, NULL);
-            SendMessageA(hTo, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), TRUE);
-            SendMessageA(hTo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>("Everyone in chat"));
-            SendMessageA(hTo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>("Darkahn (Node 1002)"));
-            SendMessageA(hTo, CB_SETCURSEL, 0, 0);
-
-            HWND hStatus = CreateWindowExA(
-                0, STATUSCLASSNAMEA, "2 people in chat (MCS Channel 1007)",
-                WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP,
-                0, 0, 0, 0, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdcStatus)), g_hInst, NULL);
-            SendMessageA(hStatus, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), TRUE);
-
-            // Seed with a wire-roundtripped T.120 Chat PDU transcript
-            auto wire1 = nm::t120::encode_nm_chat_pdu({1001, 0, "Connected to conference RetroLAN over T.120 port 1503."});
-            auto wire2 = nm::t120::encode_nm_chat_pdu({1002, 0, "Copy that! T.126 Whiteboard & WDDM nmasnt are active."});
-            nm::t120::ChatMessagePdu m1{}, m2{};
-            if (nm::t120::decode_nm_chat_pdu(wire1, m1)) AppendTranscript(hwnd, "[10:32] Vespera: " + m1.textUtf8);
-            if (nm::t120::decode_nm_chat_pdu(wire2, m2)) AppendTranscript(hwnd, "[10:32] Darkahn: " + m2.textUtf8);
+            auto child = [&](int id, const char *cls, const char *title, DWORD style, DWORD ex=0) {
+                HWND h = CreateWindowExA(ex,cls,title,WS_CHILD | WS_VISIBLE | style,0,0,0,0,hwnd,
+                                        reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),g_hInst,nullptr);
+                SendMessageA(h,WM_SETFONT,reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)),FALSE);
+                return h;
+            };
+            child(kIdcTranscript,"EDIT","",WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL |
+                  ES_READONLY,WS_EX_CLIENTEDGE);
+            child(kIdcLblMsg,"STATIC","&Message:",0);
+            edit = child(kIdcMessage,"EDIT","",WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN,WS_EX_CLIENTEDGE);
+            SendMessageA(edit,EM_SETLIMITTEXT,511,0);
+            SetWindowSubclass(edit,MessageProc,1,0);
+            child(kIdcSendBtn,"BUTTON","Send Message",WS_TABSTOP | BS_OWNERDRAW);
+            child(kIdcLblTo,"STATIC","Send &To:",0);
+            to = child(kIdcSendTo,"COMBOBOX","",WS_TABSTOP | CBS_DROPDOWNLIST);
+            SendMessageA(to,CB_ADDSTRING,0,reinterpret_cast<LPARAM>("Everyone In Chat"));
+            SendMessageA(to,CB_SETCURSEL,0,0);
+            child(kIdcStatus,STATUSCLASSNAMEA,"Chat is not active",SBARS_SIZEGRIP);
+            ChatLayout(hwnd);
             return 0;
         }
-        case WM_SIZE: {
-            int w = LOWORD(lParam), h = HIWORD(lParam);
-            HWND hSt = GetDlgItem(hwnd, kIdcStatus);
-            int stH = 20;
-            if (hSt) {
-                SendMessageA(hSt, WM_SIZE, 0, 0);
-                RECT sr{}; GetWindowRect(hSt, &sr); stH = sr.bottom - sr.top;
+        case nm::ui::CallState:
+            SetWindowTextA(hwnd,wParam ? "Chat - chatting with 1 other(s)" : "Chat - Not in a call");
+            SendMessageA(status,SB_SETTEXTA,0,reinterpret_cast<LPARAM>(wParam ? "Chat is active (loopback)" : "Chat is not active"));
+            if (wParam && SendMessageA(to,CB_GETCOUNT,0,0)==1)
+                SendMessageA(to,CB_ADDSTRING,0,reinterpret_cast<LPARAM>("Darkahn"));
+            if (!wParam) {
+                SendMessageA(to,CB_DELETESTRING,1,0);
+                SendMessageA(to,CB_SETCURSEL,0,0);
             }
-            int bodyH = (h > stH + 80) ? (h - stH - 80) : 40;
-            MoveWindow(GetDlgItem(hwnd, kIdcTranscript), 8, 8, w - 16, bodyH, TRUE);
-            MoveWindow(GetDlgItem(hwnd, kIdcLblMsg), 8, bodyH + 17, 60, 18, TRUE);
-            MoveWindow(GetDlgItem(hwnd, kIdcMessage), 72, bodyH + 14, w - 156, 22, TRUE);
-            MoveWindow(GetDlgItem(hwnd, kIdcSendBtn), w - 78, bodyH + 13, 70, 24, TRUE);
-            MoveWindow(GetDlgItem(hwnd, kIdcLblTo), 8, bodyH + 46, 60, 18, TRUE);
-            MoveWindow(GetDlgItem(hwnd, kIdcSendTo), 72, bodyH + 42, w - 156, 100, TRUE);
+            if (lParam && !GetWindowLongPtrA(hwnd,GWLP_USERDATA)) {
+                SetWindowLongPtrA(hwnd,GWLP_USERDATA,1);
+                auto wire = nm::t120::encode_nm_chat_pdu({1001,0,"Welcome to the RetroLAN loopback demo."});
+                nm::t120::ChatMessagePdu m{};
+                if (nm::t120::decode_nm_chat_pdu(wire,m)) AppendTranscript(hwnd,"Vespera\r\n        " + m.textUtf8);
+            }
             return 0;
-        }
-        case WM_COMMAND:
-            if (LOWORD(wParam) == kIdcSendBtn) {
-                char buf[512] = {0};
-                GetDlgItemTextA(hwnd, kIdcMessage, buf, sizeof(buf));
-                if (buf[0] != '\0') {
-                    auto wire = nm::t120::encode_nm_chat_pdu({1001, 0, buf});
-                    nm::t120::ChatMessagePdu decoded{};
-                    if (nm::t120::decode_nm_chat_pdu(wire, decoded)) {
-                        AppendTranscript(hwnd, "[Now] Vespera: " + decoded.textUtf8);
-                    }
-                    SetDlgItemTextA(hwnd, kIdcMessage, "");
-                }
-                return 0;
+        case WM_SIZE:
+            if (wParam != SIZE_MINIMIZED) ChatLayout(hwnd);
+            return 0;
+        case WM_CTLCOLORSTATIC:
+            if (transcript && reinterpret_cast<HWND>(lParam) == transcript) {
+                HDC dc = reinterpret_cast<HDC>(wParam);
+                SetTextColor(dc,GetSysColor(COLOR_WINDOWTEXT));
+                SetBkColor(dc,GetSysColor(COLOR_WINDOW));
+                return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW));
             }
-            if (LOWORD(wParam) == 103) { DestroyWindow(hwnd); return 0; }
             break;
-        default:
-            return DefWindowProcA(hwnd, msg, wParam, lParam);
+        case WM_DRAWITEM:
+            if (wParam == kIdcSendBtn) {
+                auto &item = *reinterpret_cast<DRAWITEMSTRUCT *>(lParam);
+                if (g_strip) nm::art::DrawButton(item,g_strip,0,2);
+                else nm::ui::Button(item,nm::ui::Symbol::Send);
+                return TRUE;
+            }
+            break;
+        case WM_COMMAND:
+            switch (LOWORD(wParam)) {
+                case kIdcSendBtn: {
+                    char buf[512]{};
+                    GetWindowTextA(edit,buf,sizeof(buf));
+                    if (!buf[0]) return 0;
+                    bool privateChat = SendMessageA(to,CB_GETCURSEL,0,0) == 1;
+                    auto wire = nm::t120::encode_nm_chat_pdu({1001,static_cast<uint16_t>(privateChat ? 1002 : 0),buf});
+                    nm::t120::ChatMessagePdu decoded{};
+                    if (nm::t120::decode_nm_chat_pdu(wire,decoded)) {
+                        std::string name = privateChat ? "Vespera (to Darkahn)" : "Vespera";
+                        if (SendMessageA(to,CB_GETCOUNT,0,0)==1) name += " (local preview)";
+                        AppendTranscript(hwnd,name + "\r\n        " + decoded.textUtf8);
+                        SetWindowTextA(edit,"");
+                    }
+                    SetFocus(edit);
+                    return 0;
+                }
+                case 103: DestroyWindow(hwnd); return 0;
+                case 201: SendMessageA(edit,WM_CUT,0,0); return 0;
+                case 202: SendMessageA(GetFocus()==transcript ? transcript : edit,WM_COPY,0,0); return 0;
+                case 203: SendMessageA(edit,WM_PASTE,0,0); return 0;
+                case 204: SetWindowTextA(transcript,""); return 0;
+                case 401: {
+                    bool show = !IsWindowVisible(status);
+                    ShowWindow(status,show ? SW_SHOW : SW_HIDE);
+                    CheckMenuItem(GetMenu(hwnd),401,show ? MF_CHECKED : MF_UNCHECKED);
+                    ChatLayout(hwnd);
+                    return 0;
+                }
+                case 501:
+                    MessageBoxA(hwnd,"NetMeeting Chat\nLocal PDU preview only.","About Chat",MB_ICONINFORMATION);
+                    return 0;
+            }
+            break;
+        case WM_DESTROY:
+            if (g_strip) { DeleteObject(g_strip); g_strip = nullptr; }
+            DestroyIcon(reinterpret_cast<HICON>(SendMessageA(hwnd,WM_SETICON,ICON_SMALL,0)));
+            return 0;
     }
-    return DefWindowProcA(hwnd, msg, wParam, lParam);
+    return DefWindowProcA(hwnd,msg,wParam,lParam);
 }
+
 
 struct IAppletLoader {
     virtual LONG STDMETHODCALLTYPE ReleaseInterface() = 0;
@@ -176,6 +230,11 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE AppletInvoke(BOOL /*fRemote*/, void *pInitData) override {
+        if (IsWindow(hwnd_)) {
+            if (IsIconic(hwnd_)) ShowWindow(hwnd_,SW_RESTORE);
+            SetForegroundWindow(hwnd_);
+            return S_OK;
+        }
         WNDCLASSEXA wc{};
         wc.cbSize        = sizeof(wc);
         wc.lpfnWndProc   = ChatWndProc;
@@ -190,11 +249,17 @@ public:
             const POINT *pt = reinterpret_cast<const POINT *>(pInitData);
             x = pt->x; y = pt->y;
         }
-        hwnd_ = CreateWindowExA(0, kChatWndClass, "Chat - NetMeeting 3.01",
-                                WS_OVERLAPPEDWINDOW, x, y, 504, 272,
+        hwnd_ = CreateWindowExA(0, kChatWndClass, "Chat - Not in a call",
+                                WS_OVERLAPPEDWINDOW, x, y, 326, 314,
                                 NULL, BuildChatMenu(), g_hInst, NULL);
         if (hwnd_) {
+            nm::art::Resources art(nm::art::chat);
+            g_strip = art.Bitmap(270);
+            HICON icon = art.Icon(105);
+            if (!icon) icon = nm::ui::SmallIcon(nm::ui::Symbol::Chat);
+            SendMessageA(hwnd_,WM_SETICON,ICON_SMALL,reinterpret_cast<LPARAM>(icon));
             ShowWindow(hwnd_, SW_SHOW);
+            SetFocus(GetDlgItem(hwnd_,kIdcMessage));
             UpdateWindow(hwnd_);
         }
         return hwnd_ ? S_OK : E_FAIL;
