@@ -1,10 +1,12 @@
 # NetMeeting 3.01 screen checklist
 
+[Windows regression results](SCREENSHOTS.md#windows-regression-results) cover the per-user artwork dialog and selected NetMeeting 3.01 controls on an isolated Windows 11 desktop. The screenshots use Wine 10. Native rendering and high DPI still require comparison.
+
 The target is the English 4.4.3399.0 client. A checked action has been exercised in the rebuilt program. Open items still require work or evidence. [Screenshots and reproduction steps](SCREENSHOTS.md) identify the source material, artwork options and Wine test commands. [Resource notes](REVERSE_ENGINEERING.md) record the original identifiers.
 
 | Screen | Checked in the rebuild | Still open |
 | --- | --- | --- |
-| First launch and Help → Artwork | ☑ Select built-in art or matching files, defer, remember, reset, recover from a missing companion | ☐ Native Windows verification. This is a project addition. |
+| First launch and Help → Artwork | ☑ Select built-in art or matching files, defer, remember, reset, recover from a missing companion | ☐ Native picker and matching-file recovery on Windows. This is a project addition. |
 | Idle call window | ☑ Address and applet controls, panel switching and resizing | ☐ Original artwork coverage, menus, tooltips and tab order across themes |
 | Place A Call | ☑ Open by keyboard, edit the To field, select from the book, cancel without changing the main address or confirm a local call | ☐ Hosting, additional transports and remote destinations |
 | Find Someone | ☑ Main book, Call menu and nested book, prefix selection, F5 refresh, double-click, resize, empty history and active-call lockout | ☐ Directory services, actual address books, separate window and server management |
@@ -31,4 +33,4 @@ The target is the English 4.4.3399.0 client. A checked action has been exercised
 2. Choose **Sent Messages**. Set a bold, underlined 14-point face in navy. Accept the font and Options. Send a short message, switch the wrapping option and check that the transcript retains the chosen style. Reopen Options and cancel a change.
 3. Press **Ctrl+W** from the main window. Draw a dark pen stroke. Switch to the highlighter, draw across it, select a different swatch and width and draw again. Check that the pen remains visible. Switch back to Pen to check that its earlier settings return.
 
-The gallery uses built-in artwork. The font example uses Wine 10 on an isolated 1024 × 800 Xvfb display with a 96 DPI Wine profile and DejaVu Sans installed. The initial system dialog can substitute an available font when the default MS Shell Dlg alias is absent from its list. The system supplies the common dialog and font list. Native Windows, high DPI and a pixel-by-pixel comparison remain open.
+The gallery uses built-in artwork. The font example uses Wine 10 on an isolated 1024 × 800 Xvfb display with a 96 DPI Wine profile and DejaVu Sans installed. The initial system dialog can substitute an available font when the default MS Shell Dlg alias is absent from its list. The system supplies the common dialog and font list. Native Windows rendering, high DPI and a pixel-by-pixel comparison remain open.

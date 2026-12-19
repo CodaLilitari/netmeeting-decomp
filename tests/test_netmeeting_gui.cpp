@@ -209,6 +209,12 @@ int main(int argc, char **argv) {
         lstrcatW(command,L" --built-in");
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
+    // Keep the child on the same desktop as the test runner.
+    wchar_t desktop[256]{};
+    DWORD bytes=0;
+    if (!GetUserObjectInformationW(GetThreadDesktop(GetCurrentThreadId()),UOI_NAME,
+                                   desktop,sizeof(desktop),&bytes)) return 2;
+    startup.lpDesktop=desktop;
     PROCESS_INFORMATION child{};
     if (!CreateProcessW(path.c_str(),command,nullptr,nullptr,FALSE,0,nullptr,nullptr,&startup,&child)) return 2;
     bool ok = Verify(child.dwThreadId,artwork);

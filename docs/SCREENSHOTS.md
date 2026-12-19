@@ -132,3 +132,15 @@ The architecture diagram is generated from [diagrams/architecture.dot](diagrams/
 ### Artwork setup regression test
 
 Build the optional Win32 target `test_art_setup` and run `test_art_setup.exe` on an isolated desktop. It uses a temporary test preference and a simulated source to exercise the real dialog, including deferred setup, one-session use, mismatch handling, saved choices, default focus, cancellation, missing files and reset. It does not open the system picker or verify original image decoding.
+
+## Windows regression results
+
+The MinGW-w64 x86 tests passed on isolated desktops in Windows 11 Pro build 26300 and Wine 10. Windows reported 96 logical DPI. Run the optional `test_art_setup` target's executable there to check the per-user dialog with simulated files. On Windows the original test binary returned error 740 before launch. Its new MinGW manifest requests the caller's existing privileges (`asInvoker`), and the test passed without elevation.
+
+**NetMeeting 3.01**
+
+The [NetMeeting GUI fixture](../tests/test_netmeeting_gui.cpp) ran the rebuilt host, Chat and Whiteboard with built-in drawings. It verified panel changes, window resizing, directory selection, draft cancellation, local calls, participant counts, applet captions, Meeting Properties, hang-up and a session SpeedDial. No system address book or remote host was involved.
+
+Build `test_netmeeting_gui` and run `test_netmeeting_gui.exe` beside the rebuilt host and applets with `NETMEETING_ARTWORK_DIR` unset. The test starts the host on the same desktop as the fixture.
+
+These checks drive controls with window messages. The gallery still shows Wine. A native visual comparison, physical keyboard and mouse tests, the system file picker and high DPI remain open.
