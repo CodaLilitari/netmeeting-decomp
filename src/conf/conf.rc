@@ -16,15 +16,56 @@ EXSTYLE WS_EX_CONTEXTHELP
 CAPTION "Place A Call"
 FONT 8, "MS Sans Serif"
 BEGIN
-    LTEXT "Enter the address of the person to call.", -1, 7, 7, 190, 16
-    LTEXT "&To:", -1, 7, 34, 25, 8
-    COMBOBOX IDC_TO, 36, 32, 161, 66, CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_TABSTOP
-    LTEXT "&Using:", -1, 7, 50, 21, 8
+    LTEXT "Enter the address of the person to call.", 1011, 7, 7, 190, 16
+    LTEXT "&To:", 1401, 7, 34, 25, 8
+    CONTROL "", IDC_TO, "ComboBoxEx32", CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP, 36, 32, 161, 66
+    LTEXT "&Using:", 1405, 7, 50, 21, 8
     COMBOBOX IDC_USING, 36, 48, 161, 69, CBS_DROPDOWNLIST | WS_TABSTOP
-    AUTOCHECKBOX "Require &security for this call (data only)", IDC_SECURITY, 7, 66, 180, 10, WS_DISABLED
-    CONTROL "Address Book", IDC_BOOK, "Button", BS_OWNERDRAW | WS_TABSTOP, 7, 86, 22, 15
+    AUTOCHECKBOX "&Require security for this call (data only)", IDC_SECURITY, 7, 66, 180, 10, WS_DISABLED
+    CONTROL "Find Someone in a Directory", IDC_BOOK, "Button", BS_OWNERDRAW | WS_TABSTOP, 7, 86, 22, 15
     DEFPUSHBUTTON "&Call", IDOK, 89, 86, 50, 14
     PUSHBUTTON "Cancel", IDCANCEL, 147, 86, 50, 14
+END
+
+IDD_SPEEDDIAL DIALOGEX 0, 0, 211, 153
+STYLE DS_MODALFRAME | DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_CONTEXTHELP
+CAPTION "Create SpeedDial"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT "Use a loopback address to create a SpeedDial for this session.", 1071, 7, 7, 197, 16
+    GROUPBOX "SpeedDial information", 1152, 7, 29, 197, 50
+    LTEXT "Addr&ess:", 1011, 15, 44, 37, 10
+    EDITTEXT IDC_SPEED_ADDRESS, 56, 42, 141, 12, ES_AUTOHSCROLL
+    LTEXT "&Call using:", 1012, 15, 62, 37, 10
+    COMBOBOX IDC_SPEED_USING, 56, 60, 141, 63, CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL
+    GROUPBOX "After creating the SpeedDial", 1151, 7, 81, 197, 41
+    AUTORADIOBUTTON "&Add to SpeedDial list", IDC_SPEED_LIST, 15, 95, 180, 10, WS_GROUP | WS_TABSTOP
+    AUTORADIOBUTTON "Save on the &desktop", IDC_SPEED_DESKTOP, 15, 109, 180, 10, WS_DISABLED
+    DEFPUSHBUTTON "OK", IDOK, 96, 132, 50, 14, WS_GROUP | WS_DISABLED
+    PUSHBUTTON "Cancel", IDCANCEL, 154, 132, 50, 14
+END
+
+// The original creates this window dynamically. FindLayout positions the
+// controls after creation and repeats that calculation for every resize.
+IDD_FIND DIALOGEX 0, 0, 300, 200
+STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MAXIMIZEBOX
+CAPTION "Find Someone"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT "Select a &directory:", IDC_FIND_LABEL, 0, 0, 0, 0
+    COMBOBOX IDC_FIND_SOURCE, 0, 0, 0, 0, CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL
+    CONTROL "Delete", IDC_FIND_DELETE, "Button", BS_ICON | WS_DISABLED, 0, 0, 0, 0
+    CONTROL "Open in a New Window", IDC_FIND_NEW, "Button", BS_ICON | WS_DISABLED, 0, 0, 0, 0
+    CONTROL "Refresh", IDC_FIND_REFRESH, "Button", BS_ICON | WS_TABSTOP, 0, 0, 0, 0
+    CONTROL "Help", IDC_FIND_HELP, "Button", BS_ICON | WS_TABSTOP, 0, 0, 0, 0
+    GROUPBOX "", IDC_FIND_GROUP, 0, 0, 0, 0
+    LTEXT "&Type name or select from list:", IDC_FIND_PROMPT, 0, 0, 0, 0
+    EDITTEXT IDC_FIND_QUERY, 0, 0, 0, 0, ES_AUTOHSCROLL
+    CONTROL "", IDC_FIND_NAMES, "SysListView32", WS_TABSTOP | WS_BORDER | 0x000D, 0, 0, 0, 0, WS_EX_CLIENTEDGE
+    AUTOCHECKBOX "Make this a &secure call (data only)", IDC_FIND_SECURE, 0, 0, 0, 0, WS_DISABLED
+    DEFPUSHBUTTON "Call", IDOK, 0, 0, 0, 0, WS_DISABLED
+    PUSHBUTTON "Close", IDCANCEL, 0, 0, 0, 0
 END
 
 // Use the 3.01 dialog measurements. Identify the reconstructed program and

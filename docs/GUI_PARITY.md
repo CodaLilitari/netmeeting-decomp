@@ -6,7 +6,9 @@ The target is the English 4.4.3399.0 client. A checked action has been exercised
 | --- | --- | --- |
 | First launch and Help → Artwork | ☑ Select built-in art or matching files, defer, remember, reset, recover from a missing companion | ☐ Native Windows verification. This is a project addition. |
 | Idle call window | ☑ Address and applet controls, panel switching and resizing | ☐ Original artwork coverage, menus, tooltips and tab order across themes |
-| Place A Call | ☑ Open by keyboard, cancel, place a local demo call | ☐ Directory, hosting and remote destinations |
+| Place A Call | ☑ Open by keyboard, edit the To field, select from the book, cancel without changing the main address or confirm a local call | ☐ Hosting, additional transports and remote destinations |
+| Find Someone | ☑ Main book, Call menu and nested book, prefix selection, F5 refresh, double-click, resize, empty history and active-call lockout | ☐ Directory services, actual address books, separate window and server management |
+| Create SpeedDial | ☑ Enter a local address, save for the session and call it through Speed Dial | ☐ Desktop shortcuts, persistent entries and directory-server connections |
 | Connected window | ☑ Two participant rows, one connection, hang-up and applet caption changes | ☐ Live participants, audio, video, sharing and transfer |
 | View → Data Only | ☑ Hide media controls and restore them | ☐ Confirm exact expanded geometry against the original |
 | About Windows NetMeeting | ☑ Version, supported address and artwork state | ☐ Match the remaining product information where applicable |
@@ -16,6 +18,12 @@ The target is the English 4.4.3399.0 client. A checked action has been exercised
 | Chat → Options → Fonts | ☑ Native dialog, draft preview and styled sent text after switching layouts | ☐ Incoming private traffic and exact original default fonts |
 | About Chat | ☑ Dialog size, version and dismissal | ☐ Original text and spacing under native Windows themes |
 | Whiteboard | ☑ Pen, geometric shapes, marker, swatches and width | ☐ Selection, eraser, editable text, file and page commands, multi-user drawing |
+
+## Repeat the offline directory checks
+
+1. Press **Ctrl+N**, then click the book in **Place A Call**. Type `Dark`, press **F5**, resize **Find Someone** and double-click the highlighted row. Check **To** and **Using**, then cancel. The main address must stay unchanged.
+2. Open **Call → Directory**. A prefix with no match must disable **Call**. Select **History**, then return to the offline examples and select **Darkahn**. Confirm the call and check the participant list. Reopening the directory during the call must leave **Call** disabled.
+3. Hang up and use **Call → Create SpeedDial**. Accept `127.0.0.1` with **Network** selected. Reopen the directory and press Enter to use the saved shortcut.
 
 ## Repeat the font and marker checks
 

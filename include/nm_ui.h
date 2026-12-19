@@ -9,7 +9,7 @@ namespace nm::ui {
 // Sent to the host's own applets, never across a process or protocol boundary.
 constexpr UINT CallState = WM_APP + 82;
 
-enum class Symbol { Phone, HangUp, Book, Play, Inset, Sound, Share, Chat, Board, Files, Send, Person, Computers };
+enum class Symbol { Phone, HangUp, Book, Play, Inset, Sound, Share, Chat, Board, Files, Send, Person, Computers, Remove, Refresh, Help };
 
 inline void Glyph(HDC dc, Symbol symbol, int x, int y) {
     int saved = SaveDC(dc);
@@ -105,6 +105,25 @@ inline void Glyph(HDC dc, Symbol symbol, int x, int y) {
             break;
         case Symbol::Person:
             oval(4,11,15,19,blue); oval(6,2,15,13,white); line(7,5,14,5);
+            break;
+        case Symbol::Remove:
+            for (int i=-1;i<=1;++i) {
+                line(4,4+i,16,16+i,red);
+                line(4,16+i,16,4+i,red);
+            }
+            break;
+        case Symbol::Refresh:
+            box(4,2,16,18,white);
+            for (int i=0;i<2;++i) {
+                line(6,7+i,14,7+i,blue);
+                line(6,12+i,14,12+i,blue);
+            }
+            line(10,4,14,8,blue); line(6,12,10,16,blue);
+            break;
+        case Symbol::Help:
+            oval(2,2,18,18,blue);
+            line(7,8,7,6,white); line(7,6,13,6,white); line(13,6,13,9,white);
+            line(13,9,9,11,white); line(9,11,9,13,white); line(9,14,11,14,white);
             break;
         case Symbol::Computers:
             box(1,3,14,14,white); box(3,5,12,12,blue);

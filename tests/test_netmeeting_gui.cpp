@@ -86,8 +86,36 @@ bool Verify(DWORD thread, bool artwork) {
     HWND dial = WaitFor(thread,"#32770");
     CHECK(dial && Text(dial)=="Place A Call");
     CHECK(!IsWindowEnabled(GetDlgItem(dial,IDOK)));
-    CHECK(!IsWindowEnabled(GetDlgItem(dial,3003)));
+    CHECK(GetDlgItem(dial,2000) && !IsWindowEnabled(GetDlgItem(dial,2000)));
+    CHECK(GetDlgItem(dial,1402) && GetDlgItem(dial,1406));
+    PostMessageA(dial,WM_COMMAND,1406,0);
+    HWND directory = WaitFor(thread,"#32770",dial);
+    CHECK(directory && Text(directory)=="Find Someone");
+    HWND peopleList = GetDlgItem(directory,1001), source = GetDlgItem(directory,1011);
+    HWND search = GetDlgItem(directory,1021), call = GetDlgItem(directory,IDOK);
+    CHECK(peopleList && source && search && call && ListView_GetItemCount(peopleList)==2);
+    CHECK(IsWindowEnabled(call) && !IsWindowEnabled(GetDlgItem(directory,9017)));
+    RECT before{}, after{}, action{};
+    GetWindowRect(peopleList,&before);
+    SetWindowPos(directory,nullptr,0,0,470,350,SWP_NOMOVE | SWP_NOZORDER);
+    GetWindowRect(peopleList,&after);
+    GetWindowRect(call,&action);
+    CHECK(after.right-after.left < before.right-before.left && after.bottom<action.top);
+    SendMessageA(search,WM_SETTEXT,0,reinterpret_cast<LPARAM>("missing"));
+    CHECK(!IsWindowEnabled(call));
+    SendMessageA(search,WM_SETTEXT,0,reinterpret_cast<LPARAM>("Ret"));
+    SendMessageA(directory,WM_COMMAND,4151,0);
+    CHECK(IsWindowEnabled(call) && ListView_GetNextItem(peopleList,-1,LVNI_SELECTED)==1);
+    SendMessageA(source,CB_SETCURSEL,2,0); // incoming history
+    SendMessageA(directory,WM_COMMAND,MAKEWPARAM(1011,CBN_SELCHANGE),reinterpret_cast<LPARAM>(source));
+    CHECK(ListView_GetItemCount(peopleList)==0 && !IsWindowEnabled(call));
+    SendMessageA(source,CB_SETCURSEL,0,0);
+    SendMessageA(directory,WM_COMMAND,MAKEWPARAM(1011,CBN_SELCHANGE),reinterpret_cast<LPARAM>(source));
+    SendMessageA(directory,WM_COMMAND,IDOK,0);
+    for (int i=0;i<100 && !IsWindowEnabled(GetDlgItem(dial,IDOK));++i) Sleep(25);
+    CHECK(SendDlgItemMessageA(dial,1403,CB_GETCURSEL,0,0)==1 && IsWindowEnabled(GetDlgItem(dial,IDOK)));
     SendMessageA(dial,WM_COMMAND,IDCANCEL,0);
+    CHECK(Text(GetDlgItem(main,1001)).empty());
     CHECK(ListView_GetItemCount(list)==0);
     SendMessageA(GetDlgItem(main,1001),WM_SETTEXT,0,reinterpret_cast<LPARAM>("127.0.0.1"));
     SendMessageA(main,WM_COMMAND,1002,0);
@@ -143,6 +171,27 @@ bool Verify(DWORD thread, bool artwork) {
     SendMessageA(main,WM_COMMAND,1003,0);
     CHECK(ListView_GetItemCount(list)==0 && Text(main)=="NetMeeting - Not in a Call");
     CHECK(Text(chat)=="Chat - Not in a call" && Text(board)=="Untitled - Whiteboard - Not in a call");
+
+    PostMessageA(main,WM_COMMAND,40136,0);
+    HWND speed = WaitFor(thread,"#32770",main);
+    CHECK(speed && Text(speed)=="Create SpeedDial");
+    CHECK(IsDlgButtonChecked(speed,1037) && !IsWindowEnabled(GetDlgItem(speed,1035)));
+    SendMessageA(GetDlgItem(speed,1060),WM_SETTEXT,0,reinterpret_cast<LPARAM>("localhost"));
+    SendMessageA(speed,WM_COMMAND,IDOK,0);
+    PostMessageA(main,WM_COMMAND,40119,0);
+    directory = WaitFor(thread,"#32770",main);
+    CHECK(directory && SendDlgItemMessageA(directory,1011,CB_GETCURSEL,0,0)==1);
+    CHECK(ListView_GetItemCount(GetDlgItem(directory,1001))==1);
+    SendMessageA(directory,WM_COMMAND,IDOK,0);
+    // The main window starts its loopback handshake after the nested dialog returns.
+    for (int i=0;i<100 && Text(main)!="NetMeeting - 1 Connection";++i) Sleep(25);
+    CHECK(Text(main)=="NetMeeting - 1 Connection" && Text(GetDlgItem(main,1001))=="localhost");
+    PostMessageA(main,WM_COMMAND,1004,0);
+    directory = WaitFor(thread,"#32770",main);
+    CHECK(directory && !IsWindowEnabled(GetDlgItem(directory,IDOK)));
+    SendMessageA(directory,WM_COMMAND,IDCANCEL,0);
+    SendMessageA(main,WM_COMMAND,1003,0);
+    CHECK(ListView_GetItemCount(list)==0 && Text(main)=="NetMeeting - Not in a Call");
     return true;
 }
 } // namespace

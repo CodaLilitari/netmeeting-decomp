@@ -21,6 +21,7 @@
 #include "nm_artwork.h"
 #include "art_setup.h"
 #include "resource.h"
+#include "directory.h"
 #include "nm_guids.h"
 #include "nm_internal.h"
 #include "callto_parser.h"
@@ -364,7 +365,7 @@ HICON g_aboutIcon{}, g_meetingIcon{};
 Tool kButtons[] = {
     {kIdcBtnCall, Symbol::Phone, "Place Call", 121},
     {kIdcBtnHangup, Symbol::HangUp, "End Call", 122},
-    {kIdcBtnDir, Symbol::Book, "Directory", 119},
+    {kIdcBtnDir, Symbol::Book, "Find Someone in a Directory", 119},
     {kPlay, Symbol::Play, "Start Video", 139},
     {kInset, Symbol::Inset, "Picture in Picture", 142},
     {kAudio, Symbol::Sound, "Adjust Audio Volume", 141},
@@ -453,17 +454,17 @@ HMENU BuildMainMenu() {
     };
     HMENU call = submenu("&Call");
     AppendMenuA(call,MF_STRING,kIdmCallPlace,"&New Call...\tCtrl+N");
-    AppendMenuA(call,MF_GRAYED,0,"&Host Meeting...");
+    AppendMenuA(call,MF_GRAYED,0,"Host &Meeting...");
     AppendMenuA(call,MF_GRAYED,kIdmProperties,"Meeting &Properties...");
     AppendMenuA(call,MF_SEPARATOR,0,nullptr);
     AppendMenuA(call,MF_GRAYED,0,"&Log On to Microsoft Internet Directory");
-    AppendMenuA(call,MF_GRAYED,0,"&Directory");
+    AppendMenuA(call,MF_STRING,ID_CALL_DIRECTORY,"&Directory");
     AppendMenuA(call,MF_SEPARATOR,0,nullptr);
-    AppendMenuA(call,MF_GRAYED,0,"Do Not Distur&b");
-    AppendMenuA(call,MF_GRAYED,0,"&Automatically Accept Calls");
-    AppendMenuA(call,MF_GRAYED,0,"Create &SpeedDial...");
+    AppendMenuA(call,MF_GRAYED,0,"D&o Not Disturb");
+    AppendMenuA(call,MF_GRAYED,0,"A&utomatically Accept Calls");
+    AppendMenuA(call,MF_STRING,ID_CALL_SPEEDDIAL,"Create &SpeedDial...");
     AppendMenuA(call,MF_SEPARATOR,0,nullptr);
-    AppendMenuA(call,MF_GRAYED,kIdmCallHangup,"Hang &Up");
+    AppendMenuA(call,MF_GRAYED,kIdmCallHangup,"&Hang Up");
     AppendMenuA(call,MF_STRING,kIdmCallExit,"E&xit");
 
     HMENU view = submenu("&View");
@@ -567,19 +568,24 @@ void ExplainDemo(HWND owner) {
                 "NetMeeting",MB_OK | MB_ICONINFORMATION);
 }
 
-bool IsLoopback(const char *s) {
-    return !lstrcmpiA(s,"127.0.0.1") || !lstrcmpiA(s,"localhost") || !lstrcmpiA(s,"callto:127.0.0.1+type=ip");
-}
+using nm::directory::IsLoopback;
 
 INT_PTR CALLBACK DialProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     HWND addr = GetDlgItem(dlg,IDC_TO);
+    HWND edit = reinterpret_cast<HWND>(SendMessageA(addr,CBEM_GETEDITCONTROL,0,0));
     switch (msg) {
         case WM_INITDIALOG: {
             char address[256]{};
             GetDlgItemTextA(GetParent(dlg),kIdcAddressCombo,address,sizeof(address));
-            SendMessageA(addr,CB_LIMITTEXT,255,0);
-            SendMessageA(addr,CB_ADDSTRING,0,reinterpret_cast<LPARAM>("127.0.0.1"));
-            SetWindowTextA(addr,address);
+            SendMessageA(edit,EM_SETLIMITTEXT,255,0);
+            for (const char *endpoint : {"127.0.0.1","localhost","callto:127.0.0.1+type=ip"}) {
+                COMBOBOXEXITEMA item{};
+                item.mask = CBEIF_TEXT;
+                item.iItem = -1;
+                item.pszText = const_cast<char *>(endpoint);
+                SendMessageA(addr,CBEM_INSERTITEMA,0,reinterpret_cast<LPARAM>(&item));
+            }
+            SetWindowTextA(edit,address);
             for (const char *kind : {"Automatic","Network"})
                 SendDlgItemMessageA(dlg,IDC_USING,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(kind));
             SendDlgItemMessageA(dlg,IDC_USING,CB_SETCURSEL,0,0);
@@ -599,14 +605,21 @@ INT_PTR CALLBACK DialProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             switch (LOWORD(wp)) {
                 case IDC_TO:
                     if (HIWORD(wp) == CBN_EDITCHANGE || HIWORD(wp) == CBN_SELCHANGE)
-                        EnableWindow(GetDlgItem(dlg,IDOK),HIWORD(wp) == CBN_SELCHANGE || GetWindowTextLengthA(addr)>0);
+                        EnableWindow(GetDlgItem(dlg,IDOK),HIWORD(wp) == CBN_SELCHANGE || GetWindowTextLengthA(edit)>0);
                     return TRUE;
-                case IDC_BOOK:
-                    SendMessageA(addr,CB_SHOWDROPDOWN,TRUE,0);
+                case IDC_BOOK: {
+                    auto selected = nm::directory::Find(dlg,true);
+                    if (!selected.empty()) {
+                        SetWindowTextA(edit,selected.c_str());
+                        SendDlgItemMessageA(dlg,IDC_USING,CB_SETCURSEL,1,0);
+                        EnableWindow(GetDlgItem(dlg,IDOK),TRUE);
+                        SetFocus(GetDlgItem(dlg,IDOK));
+                    }
                     return TRUE;
+                }
                 case IDOK: {
                     char text[256]{};
-                    GetWindowTextA(addr,text,sizeof(text));
+                    GetWindowTextA(edit,text,sizeof(text));
                     if (!IsLoopback(text)) {
                         ExplainDemo(dlg);
                         return TRUE;
@@ -759,8 +772,21 @@ LRESULT CALLBACK ConfWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                     return 0;
                 }
                 case kIdcBtnDir:
-                    SendDlgItemMessageA(hwnd,kIdcAddressCombo,CB_SHOWDROPDOWN,TRUE,0);
+                case ID_CALL_DIRECTORY: {
+                    auto selected = nm::directory::Find(hwnd,!g_inCall);
+                    if (!selected.empty()) {
+                        SetDlgItemTextA(hwnd,kIdcAddressCombo,selected.c_str());
+                        StartCall(hwnd,false);
+                    }
                     return 0;
+                }
+                case ID_CALL_SPEEDDIAL: {
+                    char address[256]{};
+                    GetDlgItemTextA(hwnd,kIdcAddressCombo,address,sizeof(address));
+                    if (nm::directory::CreateSpeedDial(hwnd,address))
+                        SetStatusText("Added to Speed Dial (session only)");
+                    return 0;
+                }
                 case kIdcBtnChat:
                 case kIdmToolChat:
                     LaunchDllApplet("nmchat.dll",g_chatLoader,{298,12});
@@ -810,7 +836,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /*hPrev*/, LPSTR lpCmdLine, in
     }
 
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
-    INITCOMMONCONTROLSEX icc{sizeof(icc), ICC_LISTVIEW_CLASSES | ICC_BAR_CLASSES};
+    INITCOMMONCONTROLSEX icc{sizeof(icc), ICC_LISTVIEW_CLASSES | ICC_BAR_CLASSES | ICC_USEREX_CLASSES};
     InitCommonControlsEx(&icc);
 
     // No interactive prompt for headless runs, COM activation or an explicit

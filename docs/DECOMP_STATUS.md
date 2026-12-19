@@ -20,7 +20,7 @@ Automated parity checker: `tools/check_export_parity.py` (**50/50 exact ordinal+
 | `mst123.dll` | 34,651 | 1 | **Decompiled & Building** | 1/1 exact export parity (`@1 T123_CreateTransportInterface`) |
 | `ils.dll` | 55,728 | 4 | **Decompiled & Building** | 4/4 exact export parity (`@2..@5`) + `rtPerson` LDAP attribute/filter schema |
 | `mst120.dll` | 234,024 | 15 | **Building + Wire Core Tested** | 15/15 exact ordinal export parity (`@1..@15`) + TPKT/X.224/MCS/GCC loopback TCP test |
-| `conf.exe` | 311,990 | 0 | **Interactive LocalServer32 Building** | Registers `CLSID_NmManager`, implements `IInternalConfExe` slots 10 & 12, classic Win32 Call/Video UI, live `--demo`/`--applets` |
+| `conf.exe` | 311,990 | 0 | **Interactive LocalServer32 Building** | Registers `CLSID_NmManager`, implements `IInternalConfExe` slots 10 & 12, Win32 call panel, local Find Someone, session SpeedDial, live `--demo`/`--applets` |
 | `dcap32.nt` | 17,184 | 22 | Inventoried | Phase 4 (Media Foundation replacement) |
 | `confmrsl.dll` | 20,303 | 5 | Inventoried | Phase 3 (MIDL proxy/stub) |
 | `h323cc.dll` | 34,666 | 1 | Inventoried | Phase 4 |

@@ -18,11 +18,25 @@ Start the rebuilt `conf.exe` without arguments. The first launch offers three ch
 
 ![Rebuilt idle call window](screenshots/netmeeting-main.png)
 
-The blank address box and participant list are intentional. The phone button opens **Place A Call** when no address is set. **Call → New Call** or **Ctrl+N** opens it directly. The book buttons offer local addresses. The previous always-visible protocol output is available under **View → Activity Log**. The audio button switches between people and the microphone and speaker checkboxes. **View → Status Bar** and **Always on Top** work independently.
+The blank address box and participant list are intentional. The phone button opens **Place A Call** when no address is set. **Call → New Call** or **Ctrl+N** opens it directly. The book buttons open **Find Someone**. The previous always-visible protocol output is available under **View → Activity Log**. The audio button switches between people and the microphone and speaker checkboxes. **View → Status Bar** and **Always on Top** work independently.
 
 ![Place A Call with the Call button disabled until an address is entered](screenshots/netmeeting-call.png)
 
 Use `127.0.0.1`, `localhost` or `callto:127.0.0.1+type=ip` for the existing WinSock loopback handshake. The demo exchanges TPKT, X.224 and MCS/GCC frames with a local peer. The two participant names are examples. Hang Up clears the list and updates all three captions. No external destination is dialed. The connection count represents the demo state after the handshake.
+
+### Find Someone and Create SpeedDial
+
+![Find Someone with an offline contact selected](screenshots/netmeeting-directory.png)
+
+Click the book beside the main address bar or choose **Call → Directory**. Type a name prefix, choose a row and click **Call**, press **Enter** or double-click the row. **F5** refreshes the local list. An unmatched prefix disables **Call**. While connected, you can browse without starting another call.
+
+| Selected from Place A Call | After confirming the call | Create SpeedDial |
+| --- | --- | --- |
+| ![To and Using set after a directory choice](screenshots/netmeeting-call-from-directory.png) | ![Local participants and connection count](screenshots/netmeeting-directory-call.png) | ![A session shortcut for the local address](screenshots/netmeeting-speeddial.png) |
+
+From **Ctrl+N → Place A Call**, the book returns a draft address and selects **Network**. Confirm with **Call** or press **Esc** to leave the main address unchanged. The two example rows are aliases for the same local demonstration. The participant names remain the demo names.
+
+**Call → Create SpeedDial** adds a local address to **Speed Dial** for this session. Reopen the book to use it. **History** stays empty because this client accepts no incoming calls. There is no operating-system address book access, online search, desktop shortcut or file storage. The directory uses a modal window. The [resource notes](REVERSE_ENGINEERING.md#directory-and-call-controls-in-english-4433990) identify original controls and implementation choices.
 
 ### Additional views
 
@@ -64,7 +78,7 @@ The main window follows [Prentice Hall, 2001, figures 2.15–2.16](https://kahed
 
 The original 3.01 `conf.exe` dialogs 152 and 143 establish the About and Meeting Properties layouts at 236 × 158 and 228 × 211 dialog units. About uses icon group 2 and endpoint control 1018. Meeting Properties uses group 90 and meeting-name control 1177. Their wording reflects this implementation's local-only behavior. The bundled `conf.chm` topics `conf_call_find_ip.htm` and `conf_change_securitysett.htm` describe the address display and the Data Only command. The precise layout after switching to Data Only is inferred.
 
-This is a partial reconstruction. Full directory lookup, hosting, secure or remote calls, media capture, program sharing, file transfer and multi-user delivery remain unavailable. Audio checkboxes store UI state only. Some menu items, drawing tools, file operations and page controls remain unavailable. The additional artwork chooser, Activity Log and explicit loopback indications are project-specific. Native Windows themes and high-DPI settings have not been tested.
+This is a partial reconstruction. Remote directory lookup, hosting, secure or remote calls, media capture, program sharing, file transfer and multi-user delivery remain unavailable. Audio checkboxes store UI state only. Some menu items, drawing tools, file operations and page controls remain unavailable. The additional artwork chooser, Activity Log and explicit loopback indications are project-specific. Native Windows themes and high-DPI settings have not been tested.
 
 ## Launch overrides and original files
 
@@ -81,7 +95,7 @@ The host and each applet independently check the file name and SHA-256 on launch
 
 | Original file | Resource use | Accepted SHA-256 |
 | --- | --- | --- |
-| `conf.exe` | Splash, main toolbar and icon | `56394e6f1598a92f392819dbf59386b0549d24ef8e08dcc6a42de59dd68e82e4` |
+| `conf.exe` | Splash, main toolbar, dialog icons and Find Someone toolbar | `56394e6f1598a92f392819dbf59386b0549d24ef8e08dcc6a42de59dd68e82e4` |
 | `nmchat.dll` | Send button, Chat icon and message-format previews | `3f808d069a6430d2b57538b7d414685ccc01b6b590c08a9539bc9c25ff5e2057` |
 | `nmwb.dll` | Toolbox strip and icon | `bf7415a4943a15c4827514934bb001d86001dec47081181c360894ec48b345ea` |
 
@@ -103,7 +117,9 @@ unset NETMEETING_ARTWORK_DIR
 timeout 90s xvfb-run -a wine64 "$work/win/test_netmeeting_gui.exe"
 ```
 
-The GUI test starts its sibling rebuilt `conf.exe`, checks the idle state, panel switching, resize geometry, Data Only, About, dialog cancellation, Meeting Properties, loopback call, participant count, Chat round trip, Chat Options, opening and cancelling all four system font dialogs when available, transcript retention, cancellation, About Chat and hang-up transitions. With a matching original host configured, add `--expect-artwork` to the test command. With mismatched files, run without that argument to check fallback.
+The GUI test starts its sibling rebuilt `conf.exe`, checks the idle state, panel switching, resize geometry, Data Only, About, nested directory selection and cancellation, search, refresh, directory resizing, session SpeedDial, in-call lockout, Meeting Properties, loopback call, participant count, Chat round trip, Chat Options, opening and cancelling all four system font dialogs when available, transcript retention, cancellation, About Chat and hang-up transitions. With a matching original host configured, add `--expect-artwork` to the test command. With mismatched files, run without that argument to check fallback.
+
+In a separate Wine 10 run with built-in art (1024 x 800, 96 DPI), Ctrl+N opened the call form. A name prefix, F5, mouse resizing and a double-click selected a local entry. Enter confirmed the form. After hanging up, Alt+C then S created a SpeedDial and Alt+C then D opened the list. Enter started the second local call. Both the call form and the shortcut editor rejected an example.invalid address and returned to idle after cancellation.
 
 On Wine 10 these checks passed with no configured artwork, with matching files, and with same-named mismatched files. A separate Wine run tested direct file-path entry, mismatched and matching originals, saved choices across launches, the built-in override, menu changes and Decide later. Removing only the test copy of nmwb.dll reopened setup and named the missing file on retry. Restoring it allowed the same dialog to accept the selection. The recovered choice persisted across restart. Reset returned to a blank first launch. These runs used direct path entry. An in-memory comparison found matching colored pixels on the splash, the Whiteboard launch button, the Chat send button and the pen icon with originals enabled. These samples do not establish full pixel parity.
 

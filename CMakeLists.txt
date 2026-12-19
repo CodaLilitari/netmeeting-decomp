@@ -36,7 +36,7 @@ if(WIN32)
     add_executable(mnmsrvc src/mnmsrvc/mnmsrvc.cpp src/mnmsrvc/mnmsrvc.rc)
     target_link_libraries(mnmsrvc PRIVATE advapi32 user32 kernel32)
 
-    add_executable(conf WIN32 src/conf/conf.cpp src/conf/conf.rc)
+    add_executable(conf WIN32 src/conf/conf.cpp src/conf/directory.cpp src/conf/conf.rc)
     target_include_directories(conf PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/include
         ${CMAKE_CURRENT_SOURCE_DIR}/src/msconf
