@@ -64,6 +64,22 @@ bool Verify(DWORD thread, bool artwork) {
     GetWindowRect(GetDlgItem(main,1007),&tools);
     CHECK(video.bottom<people.top && people.bottom<tools.top && people.right-people.left>250);
 
+    SendMessageA(main,WM_COMMAND,2305,0);
+    CHECK(!IsWindowVisible(GetDlgItem(main,1014)));
+    CHECK(!IsWindowVisible(GetDlgItem(main,1017)));
+    RECT expanded{};
+    GetWindowRect(list,&expanded);
+    CHECK(expanded.top<people.top && expanded.bottom==people.bottom);
+    SendMessageA(main,WM_COMMAND,2305,0);
+    CHECK(IsWindowVisible(GetDlgItem(main,1014)));
+    CHECK(IsWindowVisible(GetDlgItem(main,1017)));
+
+    PostMessageA(main,WM_COMMAND,2201,0);
+    HWND about = WaitFor(thread,"#32770");
+    CHECK(about && Text(about)=="About Windows NetMeeting");
+    CHECK(Text(GetDlgItem(about,1018))=="127.0.0.1");
+    CHECK(Text(GetDlgItem(about,3101)).find(artwork ? "original local" : "built-in")!=std::string::npos);
+    SendMessageA(about,WM_COMMAND,IDOK,0);
     PostMessageA(main,WM_COMMAND,2001,0);
     HWND dial = WaitFor(thread,"#32770");
     CHECK(dial && Text(dial)=="Place A Call");
@@ -77,6 +93,11 @@ bool Verify(DWORD thread, bool artwork) {
     CHECK(ListView_GetItemCount(list)==2 && IsWindowEnabled(GetDlgItem(main,1003)));
     CHECK(Text(chat)=="Chat - chatting with 1 other(s)");
     CHECK(Text(board).find("using whiteboard with 1 other(s)")!=std::string::npos);
+    PostMessageA(main,WM_COMMAND,2004,0);
+    HWND properties = WaitFor(thread,"#32770");
+    CHECK(properties && Text(properties)=="Meeting Properties");
+    CHECK(Text(GetDlgItem(properties,1177))=="RetroLAN");
+    SendMessageA(properties,WM_COMMAND,IDOK,0);
     SendMessageA(GetDlgItem(chat,302),WM_SETTEXT,0,reinterpret_cast<LPARAM>("Hello loopback"));
     SendMessageA(chat,WM_COMMAND,303,0);
     CHECK(Text(GetDlgItem(chat,301)).find("Hello loopback")!=std::string::npos);
@@ -96,7 +117,9 @@ int main(int argc, char **argv) {
     std::wstring path(self);
     path.resize(path.find_last_of(L'\\')+1);
     path += L"conf.exe";
-    wchar_t command[] = L"conf.exe --applets";
+    wchar_t command[64] = L"conf.exe --applets";
+    if (!GetEnvironmentVariableW(L"NETMEETING_ARTWORK_DIR",nullptr,0))
+        lstrcatW(command,L" --built-in");
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION child{};

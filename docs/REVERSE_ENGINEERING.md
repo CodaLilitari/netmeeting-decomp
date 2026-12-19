@@ -9,6 +9,12 @@ Every decompiled module in this repository is grounded in direct PE / Capstone x
 
 ---
 
+## Desktop resource references
+
+The 3.01 `conf.exe` dialog directory identifies Place A Call (1400, 204 × 106 dialog units), About (152, icon 2 and IP control 1018) and Meeting Properties (143, icon 90 and name control 1177). The rebuild uses its own control IDs and class icon. These dialogs describe the local implementation and preserve only the supported fields. The artwork chooser is an addition to the rebuild.
+
+Optional bitmap sources are `conf.exe` 202 (splash), `nmchat.dll` 270 (send) and `nmwb.dll` 118 (toolbox). See the [desktop notes](SCREENSHOTS.md) for version checks and remaining limitations.
+
 ## Verified Binary Findings by Module
 
 ### `cb32.exe` (Base `0x00400000`, `.text` `1,148` B)

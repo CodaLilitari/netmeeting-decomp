@@ -19,6 +19,7 @@
 
 #include "nm_ui.h"
 #include "nm_artwork.h"
+#include "art_setup.h"
 #include "resource.h"
 #include "nm_guids.h"
 #include "nm_internal.h"
@@ -45,13 +46,16 @@ constexpr int kIdcChkMic       = 1011;
 constexpr int kIdcChkSpk       = 1012;
 constexpr int kIdcStatusBar    = 1013;
 
-constexpr UINT kIdmCallPlace   = 2001;
+constexpr UINT kIdmCallPlace   = ID_CALL_NEW;
 constexpr UINT kIdmCallHangup  = 2002;
 constexpr UINT kIdmCallExit    = 2003;
 constexpr UINT kIdmToolChat    = ID_CHAT;
 constexpr UINT kIdmToolWb      = ID_BOARD;
 constexpr UINT kIdmToolShare   = ID_SHARE;
 constexpr UINT kIdmHelpAbout   = 2201;
+constexpr UINT kIdmArtwork     = 2202;
+constexpr UINT kIdmProperties  = 2004;
+constexpr UINT kIdmDataOnly    = 2305;
 
 struct IAppletLoader {
     virtual LONG STDMETHODCALLTYPE ReleaseInterface() = 0;
@@ -73,6 +77,8 @@ HWND      g_hwndStatus  = NULL;
 bool      g_inCall      = false;
 bool      g_demoMode    = false;
 bool      g_openApplets = false;
+bool      g_dataOnly    = false;
+std::string g_roomName;
 
 IAppletLoader *g_chatLoader = nullptr;
 IAppletLoader *g_wbLoader   = nullptr;
@@ -230,6 +236,7 @@ void RunLoopbackT120Demo() {
                 if (decode_mcs_connect_response(pkt.payload, cr) &&
                     parse_gcc_conference_name(cr.userData, confName)) {
                     g_inCall = true;
+                    g_roomName = confName;
                     AddParticipant("Vespera (Local)");
                     AddParticipant("Darkahn (127.0.0.1)");
                     AppendLog("[T.120] X.224 CC + MCS Connect-Response OK (node=" +
@@ -405,6 +412,37 @@ LRESULT CALLBACK VideoPanelProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     return DefWindowProcA(hwnd,msg,wParam,lParam);
 }
 
+void ChooseArtwork(HWND owner, bool change) {
+    const auto selected = art_setup::choose(owner,L"NetMeeting-3.01",L"NetMeeting 3.01",
+        L"Select the original conf.exe from a folder that also contains nmchat.dll and nmwb.dll.",
+        {{L"conf.exe",L"*.exe",nm::art::ValidateInstall,nm::art::InstallIssue}},change);
+    // The main window owns its artwork for its lifetime. Keep later applet
+    // launches consistent with that choice until the entire host restarts.
+    if (!change && !selected.empty() && !selected[0].empty()) {
+        auto dir = nm::art::FolderOf(selected[0]);
+        if (!dir.empty()) SetEnvironmentVariableW(nm::art::kDirectory,dir.c_str());
+    }
+}
+
+INT_PTR CALLBACK InfoProc(HWND dialog, UINT msg, WPARAM wp, LPARAM) {
+    if (msg==WM_INITDIALOG) {
+        HICON icon = reinterpret_cast<HICON>(GetClassLongPtrA(GetParent(dialog),GCLP_HICONSM));
+        SendDlgItemMessageA(dialog,IDC_APP_ICON,STM_SETICON,reinterpret_cast<WPARAM>(icon),0);
+        if (GetDlgItem(dialog,IDC_ROOM_NAME))
+            SetDlgItemTextA(dialog,IDC_ROOM_NAME,g_roomName.c_str());
+        else
+            SetDlgItemTextA(dialog,IDC_ART_STATE,g_splash
+                ? "The main window uses the original local NetMeeting artwork."
+                : "The main window uses the built-in artwork.");
+        return TRUE;
+    }
+    if (msg==WM_COMMAND && (LOWORD(wp)==IDOK || LOWORD(wp)==IDCANCEL)) {
+        EndDialog(dialog,LOWORD(wp));
+        return TRUE;
+    }
+    return FALSE;
+}
+
 HMENU BuildMainMenu() {
     HMENU menu = CreateMenu();
     auto submenu = [&](const char *title) {
@@ -415,7 +453,7 @@ HMENU BuildMainMenu() {
     HMENU call = submenu("&Call");
     AppendMenuA(call,MF_STRING,kIdmCallPlace,"&New Call...\tCtrl+N");
     AppendMenuA(call,MF_GRAYED,0,"&Host Meeting...");
-    AppendMenuA(call,MF_GRAYED,0,"Meeting &Properties...");
+    AppendMenuA(call,MF_GRAYED,kIdmProperties,"Meeting &Properties...");
     AppendMenuA(call,MF_SEPARATOR,0,nullptr);
     AppendMenuA(call,MF_GRAYED,0,"&Log On to Microsoft Internet Directory");
     AppendMenuA(call,MF_GRAYED,0,"&Directory");
@@ -433,8 +471,10 @@ HMENU BuildMainMenu() {
     AppendMenuA(view,MF_GRAYED,0,"&Picture-in-Picture");
     AppendMenuA(view,MF_GRAYED,0,"&My Video (New Window)");
     AppendMenuA(view,MF_SEPARATOR,0,nullptr);
+    AppendMenuA(view,MF_STRING,kIdmDataOnly,"Data &Only");
+    AppendMenuA(view,MF_SEPARATOR,0,nullptr);
     AppendMenuA(view,MF_CHECKED,kPeople,"P&eople in Meeting");
-    AppendMenuA(view,MF_STRING,kAudio,"Audi&o Controls");
+    AppendMenuA(view,MF_STRING,kAudio,"Audio &Controls");
     AppendMenuA(view,MF_STRING,kLog,"Activity &Log");
     AppendMenuA(view,MF_SEPARATOR,0,nullptr);
     AppendMenuA(view,MF_STRING,kAlwaysOnTop,"&Always on Top");
@@ -450,7 +490,10 @@ HMENU BuildMainMenu() {
     AppendMenuA(tools,MF_SEPARATOR,0,nullptr);
     AppendMenuA(tools,MF_GRAYED,0,"&Remote Desktop Sharing...");
     AppendMenuA(tools,MF_GRAYED,0,"&Options...");
-    AppendMenuA(submenu("&Help"),MF_STRING,kIdmHelpAbout,"&About Windows NetMeeting");
+    HMENU help = submenu("&Help");
+    AppendMenuA(help,MF_STRING,kIdmArtwork,"Art&work...");
+    AppendMenuA(help,MF_SEPARATOR,0,nullptr);
+    AppendMenuA(help,MF_STRING,kIdmHelpAbout,"&About Windows NetMeeting");
     return menu;
 }
 
@@ -485,18 +528,33 @@ void Layout(HWND hwnd) {
     }
     for (int i=0; i<4; ++i)
         move(kButtons[6+i].id,12+i*(w-73)/3,footer,46,46);
-    move(kIdcParticipants,7,238,w-16,footer-242);
+    // Data Only removes the media pane. Keep the call buttons in their
+    // existing column and give the vacated space to the participant list.
+    int panelTop = g_dataOnly ? 44 : 238;
+    int panelWidth = g_dataOnly ? w-64 : w-16;
+    move(kIdcParticipants,7,panelTop,panelWidth,footer-panelTop-4);
     GetClientRect(g_hwndPart,&rc);
     ListView_SetColumnWidth(g_hwndPart,0,rc.right);
-    move(kIdcLog,7,238,w-16,footer-242);
+    move(kIdcLog,7,panelTop,panelWidth,footer-panelTop-4);
     move(kIdcChkMic,16,245,w-32,18);
     move(kIdcChkSpk,16,267,w-32,18);
+}
+
+void ToggleDataOnly(HWND hwnd) {
+    g_dataOnly = !g_dataOnly;
+    if (g_dataOnly && g_panel==kAudio) SelectPanel(hwnd,kPeople);
+    CheckMenuItem(GetMenu(hwnd),kIdmDataOnly,g_dataOnly ? MF_CHECKED : MF_UNCHECKED);
+    EnableMenuItem(GetMenu(hwnd),kAudio,g_dataOnly ? MF_GRAYED : MF_ENABLED);
+    for (int id : {kVideo,kPlay,kInset,kAudio})
+        ShowWindow(GetDlgItem(hwnd,id),g_dataOnly ? SW_HIDE : SW_SHOW);
+    Layout(hwnd);
 }
 
 void SyncCallState(HWND hwnd) {
     EnumThreadWindows(GetCurrentThreadId(),NotifyApplet,0);
     SetWindowTextA(hwnd,g_inCall ? "NetMeeting - 1 Connection" : "NetMeeting - Not in a Call");
     EnableWindow(GetDlgItem(hwnd,kIdcBtnHangup),g_inCall);
+    EnableMenuItem(GetMenu(hwnd),kIdmProperties,g_inCall ? MF_ENABLED : MF_GRAYED);
     EnableMenuItem(GetMenu(hwnd),kIdmCallHangup,g_inCall ? MF_ENABLED : MF_GRAYED);
     EnableWindow(GetDlgItem(hwnd,kIdcBtnCall),!g_inCall);
     EnableMenuItem(GetMenu(hwnd),kIdmCallPlace,g_inCall ? MF_GRAYED : MF_ENABLED);
@@ -672,13 +730,18 @@ LRESULT CALLBACK ConfWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                 case kIdcBtnHangup:
                 case kIdmCallHangup:
                     g_inCall = false;
+                    g_roomName.clear();
                     ListView_DeleteAllItems(g_hwndPart);
                     SyncCallState(hwnd);
                     AppendLog("[Call] Disconnected.");
                     return 0;
+                case kIdmDataOnly:
+                    ToggleDataOnly(hwnd);
+                    return 0;
                 case kPeople:
                 case kLog:
                 case kAudio:
+                    if (g_dataOnly && LOWORD(wParam) == kAudio) return 0;
                     SelectPanel(hwnd,g_panel == LOWORD(wParam) ? kPeople : LOWORD(wParam));
                     return 0;
                 case kStatus: {
@@ -716,9 +779,14 @@ LRESULT CALLBACK ConfWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                 case kIdmCallExit:
                     DestroyWindow(hwnd);
                     return 0;
+                case kIdmArtwork:
+                    ChooseArtwork(hwnd,true);
+                    return 0;
+                case kIdmProperties:
+                    if (g_inCall) DialogBoxParamA(g_hInst,MAKEINTRESOURCEA(IDD_MEETING),hwnd,InfoProc,0);
+                    return 0;
                 case kIdmHelpAbout:
-                    MessageBoxA(hwnd,"NetMeeting 3.01 (4.4.3399.0)\nClean-room reconstruction. Local calls only.",
-                                "About NetMeeting",MB_OK | MB_ICONINFORMATION);
+                    DialogBoxParamA(g_hInst,MAKEINTRESOURCEA(IDD_ABOUT),hwnd,InfoProc,0);
                     return 0;
             }
             break;
@@ -743,6 +811,13 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /*hPrev*/, LPSTR lpCmdLine, in
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     INITCOMMONCONTROLSEX icc{sizeof(icc), ICC_LISTVIEW_CLASSES | ICC_BAR_CLASSES};
     InitCommonControlsEx(&icc);
+
+    // No interactive prompt for headless runs, COM activation or an explicit
+    // artwork override. --built-in also suppresses that override for this run.
+    if (lpCmdLine && std::strstr(lpCmdLine,"--built-in"))
+        SetEnvironmentVariableW(nm::art::kDirectory,nullptr);
+    else if ((!lpCmdLine || !*lpCmdLine) && !GetEnvironmentVariableW(nm::art::kDirectory,nullptr,0))
+        ChooseArtwork(nullptr,false);
 
     WSADATA wsa{};
     WSAStartup(MAKEWORD(2, 2), &wsa);

@@ -11,3 +11,10 @@
 #define ID_CHAT 2101
 #define ID_BOARD 2102
 #define ID_FILES 1010
+
+#define IDD_ABOUT 152
+#define IDD_MEETING 143
+#define IDC_APP_ICON 3100
+#define IDC_ART_STATE 3101
+#define IDC_ROOM_NAME 1177
+#define IDC_ENDPOINT 1018

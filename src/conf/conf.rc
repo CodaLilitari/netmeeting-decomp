@@ -27,6 +27,46 @@ BEGIN
     PUSHBUTTON "Cancel", IDCANCEL, 147, 86, 50, 14
 END
 
+// Use the 3.01 dialog measurements. Identify the reconstructed program and
+// report its sole endpoint instead of enumerating the machine's interfaces.
+IDD_ABOUT DIALOGEX 0, 0, 236, 158
+STYLE DS_MODALFRAME | DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "About Windows NetMeeting"
+FONT 8, "MS Sans Serif"
+BEGIN
+    CONTROL "", IDC_APP_ICON, "Static", SS_ICON | SS_CENTERIMAGE, 6, 7, 20, 20
+    LTEXT "Windows NetMeeting", -1, 38, 14, 170, 8
+    LTEXT "Version 3.01 (4.4.3399.0)", -1, 39, 26, 170, 8
+    LTEXT "Independent reconstruction by the NetMeeting Preservation Project.", -1, 39, 38, 190, 20
+    LTEXT "This build supports local loopback calls only.", -1, 39, 61, 190, 16
+    LTEXT "", IDC_ART_STATE, 39, 83, 190, 48
+    LTEXT "IP Addresses:", -1, 7, 135, 52, 10
+    LTEXT "127.0.0.1", IDC_ENDPOINT, 68, 135, 108, 23
+    DEFPUSHBUTTON "OK", IDOK, 179, 139, 50, 14
+END
+
+IDD_MEETING DIALOGEX 0, 0, 228, 211
+STYLE DS_MODALFRAME | DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Meeting Properties"
+FONT 8, "MS Sans Serif"
+BEGIN
+    CONTROL "", IDC_APP_ICON, "Static", SS_ICON | SS_CENTERIMAGE, 7, 7, 20, 20
+    LTEXT "These settings describe the local loopback demonstration. Other computers cannot join this meeting.", -1, 39, 7, 180, 32
+    GROUPBOX "Meeting Settings", -1, 7, 44, 212, 78
+    LTEXT "Meeting &Name:", -1, 14, 58, 80, 8
+    EDITTEXT IDC_ROOM_NAME, 101, 56, 109, 12, ES_READONLY | ES_AUTOHSCROLL
+    LTEXT "Security for data calls is unavailable.", -1, 14, 77, 180, 10
+    LTEXT "Incoming calls are unavailable.", -1, 14, 91, 199, 10
+    LTEXT "Outgoing calls use 127.0.0.1 only.", -1, 14, 105, 199, 10
+    GROUPBOX "Meeting Tools", -1, 7, 129, 212, 52
+    LTEXT "Tools available locally", -1, 14, 141, 199, 8
+    LTEXT "Sharing", -1, 14, 153, 96, 10, WS_DISABLED
+    LTEXT "Whiteboard", -1, 14, 167, 96, 10
+    LTEXT "Chat", -1, 118, 153, 96, 10
+    LTEXT "File Transfer", -1, 118, 167, 96, 10, WS_DISABLED
+    DEFPUSHBUTTON "OK", IDOK, 84, 191, 60, 14
+END
+
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION 4,4,3399,0
  PRODUCTVERSION 4,4,3399,0

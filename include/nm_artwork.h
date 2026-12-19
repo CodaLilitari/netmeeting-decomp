@@ -43,17 +43,56 @@ inline bool Matches(HANDLE file, const char *expected) {
     return ok;
 }
 
+constexpr wchar_t kDirectory[] = L"NETMEETING_ARTWORK_DIR";
+
+inline bool IsLocalDirectory(const std::wstring &dir) {
+    if (dir.size()<3 || dir.size()>=MAX_PATH || dir[1]!=L':' ||
+        (dir[2]!=L'\\' && dir[2]!=L'/')) return false;
+    wchar_t root[] = {dir[0],L':',L'\\',0};
+    return GetDriveTypeW(root)==DRIVE_FIXED;
+}
+
+inline std::wstring SourcePath(std::wstring dir, const Source &source) {
+    if (dir.back()!=L'\\' && dir.back()!=L'/') dir += L'\\';
+    return dir + source.name;
+}
+
+inline std::wstring FolderOf(const std::wstring &selected) {
+    size_t pos = selected.find_last_of(L"\\/");
+    return pos==std::wstring::npos ? std::wstring() : selected.substr(0,pos+1);
+}
+
+// Validate all three related originals before remembering an interactive choice.
+// This check reads file bytes only. The renderer verifies them again at use time.
+inline std::wstring InstallIssue(const std::wstring &selected) {
+    const auto dir = FolderOf(selected);
+    if (!IsLocalDirectory(dir) || lstrcmpiW(selected.c_str()+dir.size(),host.name)!=0)
+        return L"Select the original conf.exe from a local fixed drive.";
+    for (const Source *source : {&host,&chat,&board}) {
+        auto path = SourcePath(dir,*source);
+        HANDLE file = CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
+                                  FILE_ATTRIBUTE_NORMAL,nullptr);
+        if (file==INVALID_HANDLE_VALUE)
+            return std::wstring(L"Could not open ")+source->name+L". Keep all three files together in the original folder.";
+        bool matched = Matches(file,source->sha256);
+        CloseHandle(file);
+        if (!matched)
+            return std::wstring(source->name)+L" does not match English NetMeeting 3.01. Try another folder.";
+    }
+    return {};
+}
+
+inline bool ValidateInstall(const std::wstring &selected) {
+    return InstallIssue(selected).empty();
+}
+
 class Resources {
 public:
     explicit Resources(const Source &source) {
         wchar_t dir[MAX_PATH]{};
-        DWORD n = GetEnvironmentVariableW(L"NETMEETING_ARTWORK_DIR",dir,MAX_PATH);
-        if (n<3 || n>=MAX_PATH || dir[1]!=L':' || (dir[2]!=L'\\' && dir[2]!=L'/')) return;
-        wchar_t root[] = {dir[0],L':',L'\\',0};
-        if (GetDriveTypeW(root)!=DRIVE_FIXED) return;
-        std::wstring path(dir);
-        if (dir[n-1]!=L'\\' && dir[n-1]!=L'/') path += L'\\';
-        path += source.name;
+        DWORD n = GetEnvironmentVariableW(kDirectory,dir,MAX_PATH);
+        if (!n || n>=MAX_PATH || !IsLocalDirectory(dir)) return;
+        auto path = SourcePath(dir,source);
         HANDLE file = CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
                                   FILE_ATTRIBUTE_NORMAL,nullptr);
         if (file==INVALID_HANDLE_VALUE) return;

@@ -7,6 +7,12 @@ Binary-verified hybrid reverse engineering, decompilation, and modernized C/C++ 
 
 NetMeeting 3.01 (1999–2001) was the blueprint for modern desktop conferencing and screen sharing — its ITU T.120 / T.128 application-sharing engine is the direct architectural ancestor of Windows Terminal Services and Remote Desktop Protocol (RDP), and late-90s/early-2000s Microsoft apps (including Comic Chat's `nmproto` and MSN Messenger 5.0's `CSBControlT120`) integrated directly with it via COM and T.120.
 
+## First launch
+
+Open the rebuilt desktop client. Choose **Browse** and **Use selected artwork** to read matching files from your own copy, **Use built-in artwork** to continue without them, or **Decide later**. Revisit **Help → Artwork** to change the next launch or reset the saved choice. No script is required. [See supported files and screenshots](docs/SCREENSHOTS.md).
+
+**For contributors** — [Release-specific GUI parity](AGENTS.md) is a standing requirement. Document the original screen, verify the running client and identify remaining differences.
+
 ## Highlights
 - **16 standalone Win32 x86 binaries cross-compiling cleanly** (`cb32.exe`, `wb32.exe`, `nmpgmgrp.exe`, `mnmsrvc.exe`, `conf.exe`, `nmasnt.dll`, `nmmkcert.dll`, `msconf.dll`, `nmcom.dll`, `nmchat.dll`, `nmwb.dll`, `nmft.dll`, `nmoldwb.dll`, `mst120.dll`, `mst123.dll`, `ils.dll`) via `i686-w64-mingw32-g++` (statically linked runtime) and MSVC/CMake.
 - **50/50 exact ordinal + name PE export parity** across all 11 rebuilt DLLs, continuously audited against retail `NM30.EXE` via `tools/check_export_parity.py`.
@@ -46,7 +52,7 @@ The rebuilt main window follows the 3.01 call bar, video pane, participant list 
 
 ## Quick Start
 
-### 1. Build & Run Host Unit + Live Loopback T.120 Tests (Linux / macOS / Windows)
+### 1. Build & Run Host Unit + Live Loopback T.120 Tests (Linux / macOS)
 ```bash
 cmake -S . -B build-host -GNinja
 cmake --build build-host

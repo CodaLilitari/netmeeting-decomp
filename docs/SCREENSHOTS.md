@@ -1,6 +1,18 @@
 # NetMeeting 3.01 windows
 
-These images show the rebuilt x86 Win32 program and DLLs running on an isolated Wine 10 desktop under Xvfb. All three use the built-in GDI drawings. The original files and their artwork stay outside this repository.
+These captures show the rebuilt x86 Win32 program and DLLs running on an isolated Wine 10 desktop under Xvfb. They use the built-in GDI drawings. The original files and their artwork stay outside this repository.
+
+## First launch
+
+![First-launch artwork selection with the built-in option focused](screenshots/netmeeting-setup.png)
+
+Start the rebuilt `conf.exe` without arguments. The first launch offers three choices.
+
+1. **Use built-in artwork** (Alt+I) starts immediately with the independent drawings.
+2. For original art, click **Browse** or paste the full path to the **original** English 3.01 `conf.exe` on a local fixed drive. Choose **Use selected artwork** (Alt+U). The same directory must contain matching `nmchat.dll` and `nmwb.dll`. The client checks all three files before saving the choice.
+3. **Decide later** starts with the built-in drawings and asks again next time.
+
+**Remember my choice on this PC** saves a path or a built-in preference in the current Windows user profile. **Help → Artwork** changes it for the next ordinary launch. Choose **Reset and ask on next launch** to bring the question back next time. Missing or changed originals prompt for another choice. Keep your originals available while using the program because Chat and Whiteboard read their own files when they open.
 
 ## Call window
 
@@ -11,6 +23,14 @@ The blank address box and participant list are intentional. The phone button ope
 ![Place A Call with the Call button disabled until an address is entered](screenshots/netmeeting-call.png)
 
 Use `127.0.0.1`, `localhost` or `callto:127.0.0.1+type=ip` for the existing WinSock loopback handshake. The demo exchanges TPKT, X.224 and MCS/GCC frames with a local peer. The two participant names are examples. Hang Up clears the list and updates all three captions. No external destination is dialed. The connection count represents the demo state after the handshake.
+
+### Additional views
+
+| View → Data Only | Help → About Windows NetMeeting | Call → Meeting Properties |
+| --- | --- | --- |
+| ![Participant list in place of the media pane](screenshots/netmeeting-data.png) | ![About dialog with the loopback address](screenshots/netmeeting-about.png) | ![Active RetroLAN meeting and available local tools](screenshots/netmeeting-properties.png) |
+
+**Data Only** hides audio and video controls and expands the list or log into that space. The command toggles back to the full view. It does not change the security of a call. **About** identifies the main window artwork and displays the only supported address, 127.0.0.1. **Meeting Properties** becomes available during a call and reports the decoded conference name.
 
 ## Chat and Whiteboard
 
@@ -24,18 +44,22 @@ Use `127.0.0.1`, `localhost` or `callto:127.0.0.1+type=ip` for the existing WinS
 
 The main window follows [Prentice Hall, 2001, figures 2.15–2.16](https://kahedu.edu.in/naac/C-3/Additional%20documents/E-content/2949.pdf#page=62). The 250 × 474 screenshot informed a 244 × 433 client area at 96 DPI. The title bar, borders, fonts and menu height follow the system theme. Measurements of the local 4.4.3399.0 dialog resource 1400 confirmed a 204 × 106 dialog-unit template. The [UNIKOM NetMeeting examples, pages 38–41](https://repository.unikom.ac.id/35282/1/1-Konsep%20Dasar%20Jaringan%20Komputer-Materi.pdf#page=41) show a 326 × 314 Chat and a 563 × 408 Whiteboard. The application uses those initial outer dimensions and resizes the controls.
 
-This is a partial reconstruction. Full directory lookup, hosting, secure or remote calls, media capture, program sharing, file transfer and multi-user delivery remain unavailable. Audio checkboxes store UI state only. Some menu items, drawing tools, file operations and page controls remain unavailable. The additional Activity Log and explicit loopback indications are project-specific. Native Windows themes and high-DPI settings have not been tested.
+The original 3.01 `conf.exe` dialogs 152 and 143 establish the About and Meeting Properties layouts at 236 × 158 and 228 × 211 dialog units. Their wording reflects this implementation's local-only behavior. The bundled `conf.chm` topics `conf_call_find_ip.htm` and `conf_change_securitysett.htm` describe the address display and the Data Only command. The precise layout after switching to Data Only is inferred.
 
-## Optional original artwork
+This is a partial reconstruction. Full directory lookup, hosting, secure or remote calls, media capture, program sharing, file transfer and multi-user delivery remain unavailable. Audio checkboxes store UI state only. Some menu items, drawing tools, file operations and page controls remain unavailable. The additional artwork chooser, Activity Log and explicit loopback indications are project-specific. Native Windows themes and high-DPI settings have not been tested.
 
-To use an existing local English 3.01 build, set `NETMEETING_ARTWORK_DIR` to the **directory of the originals** on a local fixed drive. Keep the rebuilt binaries in a separate directory. For example, from the rebuilt program's directory in PowerShell use
+## Launch overrides and original files
+
+Launch with `--built-in` to force independent drawings once without changing saved settings. Command-line launches including `--demo`, `--applets` and COM activation skip interactive setup and saved settings. **Help → Artwork** remains available.
+
+For explicit control, set `NETMEETING_ARTWORK_DIR` to the **directory of the originals** on a local fixed drive. Keep the rebuilt binaries in a separate directory. For example, from the rebuilt program's directory in PowerShell use
 
 ```powershell
 $env:NETMEETING_ARTWORK_DIR = 'C:\LocalReferences\NetMeeting301'
 .\conf.exe --applets
 ```
 
-The host and each applet independently check the file name and SHA-256 on launch. Matching files are mapped as image resources and data only. The loader reads icons and bitmap strips in memory, with no installer, extraction cache or download. Unset the variable to return to the independent GDI drawings. Missing and mismatched files also fall back independently. **View → Activity Log** indicates which artwork the main window used.
+The host and each applet independently check the file name and SHA-256 on launch. Matching files are mapped as image resources and data only. The loader reads icons and bitmap strips in memory, with no installer, extraction cache or download. The variable takes priority over the saved choice. Unset it for ordinary startup. Missing and mismatched files fall back independently when using this override. **View → Activity Log** indicates which artwork the main window used.
 
 | Original file | Resource use | Accepted SHA-256 |
 | --- | --- | --- |
@@ -61,12 +85,16 @@ unset NETMEETING_ARTWORK_DIR
 timeout 90s xvfb-run -a wine64 "$work/win/test_netmeeting_gui.exe"
 ```
 
-The GUI test starts its sibling rebuilt `conf.exe`, checks the idle state, panel switching, resize geometry, dialog cancellation, loopback call, participant count, Chat round trip and hang-up transitions. With a matching original host configured, add `--expect-artwork` to the test command. With mismatched files, run without that argument to check fallback.
+The GUI test starts its sibling rebuilt `conf.exe`, checks the idle state, panel switching, resize geometry, Data Only, About, dialog cancellation, Meeting Properties, loopback call, participant count, Chat round trip and hang-up transitions. With a matching original host configured, add `--expect-artwork` to the test command. With mismatched files, run without that argument to check fallback.
 
-On Wine 10 these checks passed with no configured artwork, with matching files, and with same-named mismatched files. A separate in-memory comparison found matching colored pixels on the splash, the Whiteboard launch button, the Chat send button and the pen icon with originals enabled. These samples do not establish full pixel parity.
+On Wine 10 these checks passed with no configured artwork, with matching files, and with same-named mismatched files. A separate Wine run tested direct file-path entry, mismatched and matching originals, saved choices across launches, the built-in override, menu changes and Decide later. Removing only the test copy of nmwb.dll reopened setup and named the missing file on retry. Restoring it allowed the same dialog to accept the selection. The recovered choice persisted across restart. Reset returned to a blank first launch. These runs used direct path entry. An in-memory comparison found matching colored pixels on the splash, the Whiteboard launch button, the Chat send button and the pen icon with originals enabled. These samples do not establish full pixel parity.
 
 ## Module overview
 
 ![Architecture graph](screenshots/architecture-graph.png)
 
 The architecture diagram is generated from [diagrams/architecture.dot](diagrams/architecture.dot) with Graphviz.
+
+### Artwork setup regression test
+
+Build the optional Win32 target `test_art_setup` and run `test_art_setup.exe` on an isolated desktop. It uses a temporary test preference and a simulated source to exercise the real dialog, including deferred setup, one-session use, mismatch handling, saved choices, default focus, cancellation, missing files and reset. It does not open the system picker or verify original image decoding.

@@ -42,7 +42,7 @@ if(WIN32)
         ${CMAKE_CURRENT_SOURCE_DIR}/src/msconf
         ${CMAKE_CURRENT_SOURCE_DIR}/src/t120
     )
-    target_link_libraries(conf PRIVATE nm_t120 ole32 oleaut32 ws2_32 comctl32 user32 gdi32 uuid advapi32 msimg32)
+    target_link_libraries(conf PRIVATE nm_t120 ole32 oleaut32 ws2_32 comctl32 user32 gdi32 uuid advapi32 msimg32 comdlg32)
 
     foreach(exe_target cb32 wb32 nmpgmgrp mnmsrvc conf)
         target_link_options(${exe_target} PRIVATE ${NM_WIN32_LINK_FLAGS})
@@ -117,4 +117,14 @@ else()
     )
     target_link_libraries(test_netmeeting_core PRIVATE nm_t120 Threads::Threads)
     add_test(NAME test_netmeeting_core COMMAND test_netmeeting_core)
+endif()
+
+# Optional interactive regression fixture. No original media required.
+if(WIN32)
+    add_executable(test_art_setup EXCLUDE_FROM_ALL tests/test_art_setup.cpp)
+    target_include_directories(test_art_setup PRIVATE include)
+    target_link_libraries(test_art_setup PRIVATE user32 comdlg32 advapi32)
+    if(MINGW)
+        target_link_options(test_art_setup PRIVATE -static)
+    endif()
 endif()
