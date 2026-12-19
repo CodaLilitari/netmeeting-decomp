@@ -11,7 +11,7 @@ NetMeeting 3.01 (1999–2001) was the blueprint for modern desktop conferencing 
 
 Open the rebuilt desktop client. Choose **Browse** and **Use selected artwork** to read matching files from your own copy, **Use built-in artwork** to continue without them, or **Decide later**. Revisit **Help → Artwork** to change the next launch or reset the saved choice. No script is required. [See supported files and screenshots](docs/SCREENSHOTS.md).
 
-**For contributors** — [Release-specific GUI parity](AGENTS.md) is a standing requirement. Document the original screen, verify the running client and identify remaining differences.
+**For contributors** — [Release-specific GUI parity](AGENTS.md) is a standing requirement. Document the original screen, verify the running client and identify remaining differences. See the [per-screen parity checklist](docs/GUI_PARITY.md).
 
 ## Highlights
 - **16 standalone Win32 x86 binaries cross-compiling cleanly** (`cb32.exe`, `wb32.exe`, `nmpgmgrp.exe`, `mnmsrvc.exe`, `conf.exe`, `nmasnt.dll`, `nmmkcert.dll`, `msconf.dll`, `nmcom.dll`, `nmchat.dll`, `nmwb.dll`, `nmft.dll`, `nmoldwb.dll`, `mst120.dll`, `mst123.dll`, `ils.dll`) via `i686-w64-mingw32-g++` (statically linked runtime) and MSVC/CMake.

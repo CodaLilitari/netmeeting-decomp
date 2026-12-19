@@ -73,7 +73,7 @@ if(WIN32)
 
     add_library(nmchat SHARED src/nmchat/nmchat.cpp src/nmchat/nmchat.def src/nmchat/nmchat.rc)
     target_include_directories(nmchat PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src/t120)
-    target_link_libraries(nmchat PRIVATE nm_t120 comctl32 user32 gdi32 advapi32 msimg32)
+    target_link_libraries(nmchat PRIVATE nm_t120 comctl32 comdlg32 user32 gdi32 advapi32 msimg32)
 
     add_library(nmwb SHARED src/nmwb/nmwb.cpp src/nmwb/nmwb.def)
     target_include_directories(nmwb PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)

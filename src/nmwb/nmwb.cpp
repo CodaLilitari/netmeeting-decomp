@@ -31,14 +31,21 @@ struct WbShape {
     std::vector<POINT> pts;
     std::string text;
     bool filled = false;
+    bool highlight = false;
 };
 
 struct WbState {
     std::vector<WbShape> shapes;
     bool drawing = false;
     bool demoShown = false;
-    COLORREF activeColor = RGB(0,0,0);
-    int activeTool = 4, widthIndex = 0;
+    struct Stroke {
+        COLORREF color;
+        int widthIndex;
+    };
+    Stroke drawingPen{RGB(0,0,0),0}, highlighter{RGB(255,255,0),3};
+    int activeTool = 4;
+    Stroke &CurrentStroke() { return activeTool==3 ? highlighter : drawingPen; }
+    const Stroke &CurrentStroke() const { return activeTool==3 ? highlighter : drawingPen; }
     const char *status = "";
     WbShape current{};
 };
@@ -238,14 +245,14 @@ void PaintWhiteboard(HWND hwnd, HDC hdc, const WbState &st) {
     }
     for (int i=0; i<4; ++i) {
         RECT r = WidthButton(i,top);
-        if (i==st.widthIndex) DrawEdge(hdc,&r,EDGE_SUNKEN,BF_RECT);
+        if (i==st.CurrentStroke().widthIndex) DrawEdge(hdc,&r,EDGE_SUNKEN,BF_RECT);
         int y = r.top+10-kWidths[i]/2;
         RECT pen{r.left+4,y,r.right-4,y+kWidths[i]};
         FillRect(hdc,&pen,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
     }
     for (int i=-1; i<28; ++i) {
         RECT r = i<0 ? RECT{2,top+3,34,top+35} : Swatch(i,top);
-        HBRUSH b = CreateSolidBrush(i<0 ? st.activeColor : kColors[i]);
+        HBRUSH b = CreateSolidBrush(i<0 ? st.CurrentStroke().color : kColors[i]);
         FillRect(hdc,&r,b);
         DeleteObject(b);
         DrawEdge(hdc,&r,EDGE_SUNKEN,BF_RECT);
@@ -283,7 +290,10 @@ void PaintWhiteboard(HWND hwnd, HDC hdc, const WbState &st) {
             MoveToEx(hdc, sh.pts[0].x, sh.pts[0].y, NULL);
             LineTo(hdc, sh.pts[1].x, sh.pts[1].y);
         } else if (sh.kind == WbShape::Freehand && sh.pts.size() >= 2) {
+            // Masking lets dark ink remain visible underneath the marker.
+            int previous = sh.highlight ? SetROP2(hdc,R2_MASKPEN) : 0;
             Polyline(hdc, sh.pts.data(), static_cast<int>(sh.pts.size()));
+            if (previous) SetROP2(hdc,previous);
         } else if (sh.kind == WbShape::Text && !sh.pts.empty()) {
             SetTextColor(hdc, sh.color);
             TextOutA(hdc, sh.pts[0].x, sh.pts[0].y, sh.text.c_str(), static_cast<int>(sh.text.size()));
@@ -375,8 +385,9 @@ LRESULT CALLBACK WbWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 int tool = st->activeTool;
                 WbShape::Kind kind = tool<=4 ? WbShape::Freehand : tool==5 ? WbShape::Line :
                                      tool<=7 ? WbShape::Rect : WbShape::Ellipse;
-                st->current = WbShape{kind,tool==3 ? RGB(255,240,0) : st->activeColor,
-                                      tool==3 ? 10 : kWidths[st->widthIndex],{pos,pos},"",tool==7 || tool==9};
+                const auto &stroke = st->CurrentStroke();
+                st->current = WbShape{kind,stroke.color,kWidths[stroke.widthIndex],{pos,pos},"",
+                                      tool==7 || tool==9,tool==3};
                 st->drawing = true;
                 SetCapture(hwnd);
                 return 0;
@@ -389,11 +400,11 @@ LRESULT CALLBACK WbWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             }
             for (int i=0; i<4; ++i) {
                 RECT r = WidthButton(i,top);
-                if (PtInRect(&r,pt)) st->widthIndex = i;
+                if (PtInRect(&r,pt)) st->CurrentStroke().widthIndex = i;
             }
             for (int i=0; i<28; ++i) {
                 RECT r = Swatch(i,top);
-                if (PtInRect(&r,pt)) st->activeColor = kColors[i];
+                if (PtInRect(&r,pt)) st->CurrentStroke().color = kColors[i];
             }
             InvalidateRect(hwnd,nullptr,FALSE);
             return 0;

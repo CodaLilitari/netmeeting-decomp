@@ -37,8 +37,10 @@ Use `127.0.0.1`, `localhost` or `callto:127.0.0.1+type=ip` for the existing WinS
 ![Typed Chat message and two shapes drawn with Whiteboard](screenshots/netmeeting-chat-whiteboard.png)
 
 - **Ctrl+T** opens Chat. The message editor supports Enter to send and Shift+Enter for a new line. Message display uses the local T.120 PDU encode/decode path. With the demo inactive, typed messages appear as local previews.
-- **Ctrl+W** opens Whiteboard. The two-column toolbox supports pen, highlighter, line, hollow and filled rectangles and ellipses. The palette, four pen widths, scroll bars, Undo and Clear Page work locally. The highlighter draws an opaque yellow stroke.
+- **Ctrl+W** opens Whiteboard. The two-column toolbox supports pen, highlighter, line, hollow and filled rectangles and ellipses. The palette, four pen widths, scroll bars, Undo and Clear Page work locally. The highlighter starts in yellow. The width buttons and color swatches change the selected tool. Switching between marker and pen restores each tool’s settings. A GDI mask preserves dark pen strokes under a highlight.
 - `conf.exe --applets` opens both applets at startup. Add `--demo` to run the loopback handshake and show sample content. Ordinary launches start with an empty document and transcript.
+
+![Two marker colors and widths crossing dark pen strokes](screenshots/netmeeting-whiteboard-highlight.png)
 
 ### Chat display controls
 
@@ -46,7 +48,13 @@ Use `127.0.0.1`, `localhost` or `callto:127.0.0.1+type=ip` for the existing WinS
 | --- | --- |
 | ![Information display and three message formats](screenshots/netmeeting-chat-options.png) | ![Chat version and local preview information](screenshots/netmeeting-chat-about.png) |
 
-**Options** controls the sender name, local date and time shown on new messages. Pick a single line with horizontal scrolling, wrapping next to the information, or wrapping below it. **OK** keeps the transcript and applies the new choices for this Chat window. **Cancel** leaves the current settings alone. The four font selectors remain unavailable.
+**Options** controls the sender name, local date and time shown on new messages. Pick a single line with horizontal scrolling, wrapping next to the information, or wrapping below it. **OK** keeps the transcript and applies the new choices for this Chat window. **Cancel** leaves the current settings alone. The four font buttons open the system Font dialog. Each preview shows the chosen face, size and effects. Large faces shrink to fit the preview field.
+
+| Chat → Options → Sent Messages | After accepting both dialogs |
+| --- | --- |
+| ![Selecting a bold navy underlined font](screenshots/netmeeting-chat-font.png) | ![Local sent message with its selected font](screenshots/netmeeting-chat-font-sample.png) |
+
+Font changes apply to existing and new messages of the same category. Name, date and time changes affect new messages. The local applet has sent and private sent previews and an optional demo greeting. There is no incoming private chat stream. If Windows Rich Edit is unavailable, Chat uses plain text and disables the font buttons. See [resource evidence](REVERSE_ENGINEERING.md#chat-and-whiteboard-controls-in-english-4433990) and the [screen checklist](GUI_PARITY.md).
 
 The 3.01 `nmchat.dll` resource table identifies **Options** as dialog 108 (274 × 279 dialog units) and **About Chat** as dialog 103 (210 × 81). The original format previews reference icon groups 237, 236 and 235 in order. **About Chat** references icon 105. The original `nmchat.chm` topics `conf_chat_info_display_option.htm` and `conf_chat_msg_format_option.htm` describe the settings and the horizontal scroll bar. Native edit controls and a local clock provide this implementation's display behavior.
 
@@ -95,7 +103,7 @@ unset NETMEETING_ARTWORK_DIR
 timeout 90s xvfb-run -a wine64 "$work/win/test_netmeeting_gui.exe"
 ```
 
-The GUI test starts its sibling rebuilt `conf.exe`, checks the idle state, panel switching, resize geometry, Data Only, About, dialog cancellation, Meeting Properties, loopback call, participant count, Chat round trip, Chat Options, transcript retention, cancellation, About Chat and hang-up transitions. With a matching original host configured, add `--expect-artwork` to the test command. With mismatched files, run without that argument to check fallback.
+The GUI test starts its sibling rebuilt `conf.exe`, checks the idle state, panel switching, resize geometry, Data Only, About, dialog cancellation, Meeting Properties, loopback call, participant count, Chat round trip, Chat Options, opening and cancelling all four system font dialogs when available, transcript retention, cancellation, About Chat and hang-up transitions. With a matching original host configured, add `--expect-artwork` to the test command. With mismatched files, run without that argument to check fallback.
 
 On Wine 10 these checks passed with no configured artwork, with matching files, and with same-named mismatched files. A separate Wine run tested direct file-path entry, mismatched and matching originals, saved choices across launches, the built-in override, menu changes and Decide later. Removing only the test copy of nmwb.dll reopened setup and named the missing file on retry. Restoring it allowed the same dialog to accept the selection. The recovered choice persisted across restart. Reset returned to a blank first launch. These runs used direct path entry. An in-memory comparison found matching colored pixels on the splash, the Whiteboard launch button, the Chat send button and the pen icon with originals enabled. These samples do not establish full pixel parity.
 

@@ -7,6 +7,10 @@
 
 #include <windows.h>
 #include <commctrl.h>
+#include <commdlg.h>
+#include <richedit.h>
+#include <array>
+#include <vector>
 #include <stdint.h>
 
 #include <string>
@@ -41,6 +45,116 @@ ChatDisplay g_display;
 HICON g_chatIcon{};
 HICON g_formatIcons[3]{};
 
+// NetMeeting 3.01 nmchat.dll RT_DIALOG 108 at 0x6AA10BC8 uses these
+// separate controls for incoming, incoming private, sent and sent private.
+enum Category { Received, ReceivedPrivate, Sent, SentPrivate, CategoryCount };
+constexpr int kFontButtons[] = {1017,1019,1016,1018};
+constexpr int kFontSamples[] = {1021,1022,1023,1024};
+struct MessageFont {
+    LOGFONTA font{};
+    COLORREF color = GetSysColor(COLOR_WINDOWTEXT);
+    int points = 0;
+};
+using FontSet = std::array<MessageFont,CategoryCount>;
+struct Entry {
+    Category category;
+    std::string text;
+};
+FontSet g_fonts;
+std::vector<Entry> g_history;
+HMODULE g_richEdit{};
+
+int VerticalDpi(HWND hwnd) {
+    HDC dc = GetDC(hwnd);
+    int dpi = GetDeviceCaps(dc,LOGPIXELSY);
+    ReleaseDC(hwnd,dc);
+    return dpi ? dpi : 96;
+}
+
+struct OptionsDraft {
+    FontSet fonts = g_fonts;
+    HFONT samples[CategoryCount]{};
+    ~OptionsDraft() {
+        for (HFONT font : samples) if (font) DeleteObject(font);
+    }
+
+    void Preview(HWND dlg, int i) {
+        const auto &setting = fonts[i];
+        LOGFONTA display = setting.font;
+        // Keep the face and effects visible inside the fixed 14-DLU field.
+        if (display.lfHeight < -15 || display.lfHeight>15) display.lfHeight = -15;
+        HFONT h = CreateFontIndirectA(&display);
+        if (h) {
+            SendDlgItemMessageA(dlg,kFontSamples[i],WM_SETFONT,reinterpret_cast<WPARAM>(h),TRUE);
+            if (samples[i]) DeleteObject(samples[i]);
+            samples[i] = h;
+        }
+        std::string summary = std::string(setting.font.lfFaceName) + ", " +
+                              std::to_string(setting.points/10) + " pt";
+        SetDlgItemTextA(dlg,kFontSamples[i],summary.c_str());
+    }
+
+    void Pick(HWND dlg, int i) {
+        MessageFont choice = fonts[i];
+        CHOOSEFONTA cf{};
+        cf.lStructSize = sizeof(cf);
+        cf.hwndOwner = dlg;
+        cf.lpLogFont = &choice.font;
+        cf.rgbColors = choice.color;
+        // Retail sets 0x10141 at 0x6AA05E89, then calls ChooseFontA at 0x6AA05EA0.
+        cf.Flags = CF_SCREENFONTS | CF_INITTOLOGFONTSTRUCT | CF_EFFECTS | CF_FORCEFONTEXIST;
+        if (ChooseFontA(&cf)) {
+            choice.color = cf.rgbColors;
+            choice.points = cf.iPointSize;
+            fonts[i] = choice;
+            Preview(dlg,i);
+        } else if (CommDlgExtendedError()) {
+            MessageBoxA(dlg,"Unable to open the font dialog.","Chat",MB_ICONWARNING);
+        }
+    }
+};
+
+void InsertEntry(HWND edit, const Entry &entry) {
+    int end = GetWindowTextLengthA(edit);
+    SendMessageA(edit,EM_SETSEL,end,end);
+    if (g_richEdit) {
+        const auto &setting = g_fonts[entry.category];
+        const auto &font = setting.font;
+        CHARFORMATA style{};
+        style.cbSize = sizeof(style);
+        style.dwMask = CFM_FACE | CFM_SIZE | CFM_CHARSET | CFM_COLOR |
+                       CFM_BOLD | CFM_ITALIC | CFM_UNDERLINE | CFM_STRIKEOUT;
+        if (font.lfWeight >= FW_BOLD) style.dwEffects |= CFE_BOLD;
+        if (font.lfItalic) style.dwEffects |= CFE_ITALIC;
+        if (font.lfUnderline) style.dwEffects |= CFE_UNDERLINE;
+        if (font.lfStrikeOut) style.dwEffects |= CFE_STRIKEOUT;
+        style.yHeight = setting.points * 2; // tenths of a point to twips
+        style.crTextColor = setting.color;
+        style.bCharSet = font.lfCharSet;
+        style.bPitchAndFamily = font.lfPitchAndFamily;
+        lstrcpynA(style.szFaceName,font.lfFaceName,LF_FACESIZE);
+        SendMessageA(edit,EM_SETCHARFORMAT,SCF_SELECTION,reinterpret_cast<LPARAM>(&style));
+    }
+    SendMessageA(edit,EM_REPLACESEL,FALSE,reinterpret_cast<LPARAM>(entry.text.c_str()));
+}
+
+void RenderHistory(HWND hwnd) {
+    HWND edit = GetDlgItem(hwnd,kIdcTranscript);
+    SendMessageA(edit,WM_SETREDRAW,FALSE,0);
+    SetWindowTextA(edit,"");
+    for (const auto &entry : g_history) InsertEntry(edit,entry);
+    SendMessageA(edit,WM_SETREDRAW,TRUE,0);
+    SendMessageA(edit,EM_SCROLLCARET,0,0);
+    InvalidateRect(edit,nullptr,TRUE);
+}
+
+void AppendTranscript(HWND hwnd, Category category, const std::string &text) {
+    g_history.push_back({category,text+"\r\n"});
+    HWND edit = GetDlgItem(hwnd,kIdcTranscript);
+    InsertEntry(edit,g_history.back());
+    SendMessageA(edit,EM_SCROLLCARET,0,0);
+}
+
 void ChatLayout(HWND hwnd);
 
 std::string DisplayLine(const std::string &sender, const std::string &body) {
@@ -72,14 +186,11 @@ bool MakeTranscript(HWND owner, bool oneLine) {
     HWND previous = GetDlgItem(owner,kIdcTranscript);
     DWORD style = WS_CHILD | WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY;
     if (oneLine) style |= WS_HSCROLL | ES_AUTOHSCROLL;
-    HWND edit = CreateWindowExA(WS_EX_CLIENTEDGE,"EDIT","",style,0,0,0,0,owner,nullptr,g_hInst,nullptr);
+    HWND edit = CreateWindowExA(WS_EX_CLIENTEDGE,g_richEdit ? "RichEdit20A" : "EDIT","",
+                                style,0,0,0,0,owner,nullptr,g_hInst,nullptr);
     if (!edit) return false;
-    if (previous) {
-        std::string history(GetWindowTextLengthA(previous)+1,'\0');
-        GetWindowTextA(previous,history.data(),static_cast<int>(history.size()));
-        SetWindowTextA(edit,history.c_str());
-        DestroyWindow(previous);
-    }
+    if (g_richEdit) SendMessageA(edit,EM_EXLIMITTEXT,0,0x7fffffff);
+    if (previous) DestroyWindow(previous);
     SetWindowLongPtrA(edit,GWLP_ID,kIdcTranscript);
     SendMessageA(edit,WM_SETFONT,reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)),FALSE);
     ShowWindow(edit,SW_SHOW);
@@ -112,16 +223,40 @@ void FormatPreview(const DRAWITEMSTRUCT &item, int index) {
 }
 
 INT_PTR CALLBACK ChatDialog(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
+    auto *draft = reinterpret_cast<OptionsDraft *>(GetWindowLongPtrA(dlg,DWLP_USER));
     if (msg==WM_INITDIALOG) {
+        draft = reinterpret_cast<OptionsDraft *>(lp);
+        SetWindowLongPtrA(dlg,DWLP_USER,lp);
         if (GetDlgItem(dlg,IDC_CHAT_ICON)) {
             SendDlgItemMessageA(dlg,IDC_CHAT_ICON,STM_SETICON,reinterpret_cast<WPARAM>(g_chatIcon),0);
         } else {
+            for (int i=0;i<CategoryCount;++i) {
+                EnableWindow(GetDlgItem(dlg,kFontButtons[i]),g_richEdit!=nullptr);
+                draft->Preview(dlg,i);
+            }
             CheckDlgButton(dlg,IDC_SHOW_NAME,g_display.name);
             CheckDlgButton(dlg,IDC_SHOW_DATE,g_display.date);
             CheckDlgButton(dlg,IDC_SHOW_TIME,g_display.time);
             CheckRadioButton(dlg,IDC_ONE_LINE,IDC_BELOW,g_display.format);
         }
         return TRUE;
+    }
+    if (draft && msg==WM_CTLCOLORSTATIC) {
+        int id = GetDlgCtrlID(reinterpret_cast<HWND>(lp));
+        for (int i=0;i<CategoryCount;++i) {
+            if (id!=kFontSamples[i]) continue;
+            HDC dc = reinterpret_cast<HDC>(wp);
+            SetTextColor(dc,draft->fonts[i].color);
+            SetBkColor(dc,GetSysColor(COLOR_WINDOW));
+            return reinterpret_cast<INT_PTR>(GetSysColorBrush(COLOR_WINDOW));
+        }
+    }
+    if (draft && msg==WM_COMMAND && HIWORD(wp)==BN_CLICKED) {
+        for (int i=0;i<CategoryCount;++i) {
+            if (LOWORD(wp)!=kFontButtons[i]) continue;
+            draft->Pick(dlg,i);
+            return TRUE;
+        }
     }
     if (msg==WM_DRAWITEM && wp>=IDC_PREVIEW_ONE && wp<=IDC_PREVIEW_BELOW) {
         FormatPreview(*reinterpret_cast<DRAWITEMSTRUCT *>(lp),static_cast<int>(wp)-IDC_PREVIEW_ONE);
@@ -140,6 +275,8 @@ INT_PTR CALLBACK ChatDialog(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             g_display.date = IsDlgButtonChecked(dlg,IDC_SHOW_DATE)==BST_CHECKED;
             g_display.time = IsDlgButtonChecked(dlg,IDC_SHOW_TIME)==BST_CHECKED;
             g_display.format = next;
+            g_fonts = draft->fonts;
+            RenderHistory(GetParent(dlg));
         }
         EndDialog(dlg,LOWORD(wp));
         return TRUE;
@@ -147,15 +284,6 @@ INT_PTR CALLBACK ChatDialog(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     return FALSE;
 }
 
-
-void AppendTranscript(HWND hwnd, const std::string &line) {
-    HWND hEdit = GetDlgItem(hwnd, kIdcTranscript);
-    if (!hEdit) return;
-    int len = GetWindowTextLengthA(hEdit);
-    SendMessageA(hEdit, EM_SETSEL, len, len);
-    std::string full = line + "\r\n";
-    SendMessageA(hEdit, EM_REPLACESEL, FALSE, reinterpret_cast<LPARAM>(full.c_str()));
-}
 
 HMENU BuildChatMenu() {
     HMENU menu = CreateMenu();
@@ -205,7 +333,7 @@ void ChatLayout(HWND hwnd) {
         GetWindowRect(status,&sb);
     int w = client.right, y = client.bottom - (sb.bottom - sb.top);
     auto move = [&](int id, int x, int top, int width, int height) {
-        MoveWindow(GetDlgItem(hwnd,id),x,top,width,height,TRUE);
+        MoveWindow(GetDlgItem(hwnd,id),x,top,width,height,FALSE);
     };
     move(kIdcTranscript,0,0,w,y-122);
     move(kIdcLblMsg,1,y-115,w-2,16);
@@ -213,6 +341,8 @@ void ChatLayout(HWND hwnd) {
     move(kIdcSendBtn,w-46,y-97,46,46);
     move(kIdcLblTo,1,y-44,w-2,16);
     move(kIdcSendTo,1,y-27,w-2,90);
+    // Repaint once all children have vacated their old positions.
+    RedrawWindow(hwnd,nullptr,nullptr,RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
 }
 
 LRESULT CALLBACK ChatWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -232,6 +362,16 @@ LRESULT CALLBACK ChatWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                 return h;
             };
             g_display = {};
+            g_history.clear();
+            // RichEdit20A is the historical Windows transcript class.
+            // Keep the plain edit control available on minimal systems.
+            g_richEdit = LoadLibraryExW(L"riched20.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+            for (auto &setting : g_fonts) {
+                setting = {};
+                GetObjectA(GetStockObject(DEFAULT_GUI_FONT),sizeof(LOGFONTA),&setting.font);
+                setting.points = 10 * MulDiv(abs(setting.font.lfHeight),72,VerticalDpi(hwnd));
+                if (!setting.points) setting.points = 80;
+            }
             if (!MakeTranscript(hwnd,false)) return -1;
             child(kIdcLblMsg,"STATIC","&Message:",0);
             edit = child(kIdcMessage,"EDIT","",WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN,WS_EX_CLIENTEDGE);
@@ -259,7 +399,7 @@ LRESULT CALLBACK ChatWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                 SetWindowLongPtrA(hwnd,GWLP_USERDATA,1);
                 auto wire = nm::t120::encode_nm_chat_pdu({1001,0,"Welcome to the RetroLAN loopback demo."});
                 nm::t120::ChatMessagePdu m{};
-                if (nm::t120::decode_nm_chat_pdu(wire,m)) AppendTranscript(hwnd,DisplayLine("Vespera",m.textUtf8));
+                if (nm::t120::decode_nm_chat_pdu(wire,m)) AppendTranscript(hwnd,Received,DisplayLine("Darkahn",m.textUtf8));
             }
             return 0;
         case WM_SIZE:
@@ -293,7 +433,7 @@ LRESULT CALLBACK ChatWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                     if (nm::t120::decode_nm_chat_pdu(wire,decoded)) {
                         std::string name = privateChat ? "Vespera (to Darkahn)" : "Vespera";
                         if (SendMessageA(to,CB_GETCOUNT,0,0)==1) name += " (local preview)";
-                        AppendTranscript(hwnd,DisplayLine(name,decoded.textUtf8));
+                        AppendTranscript(hwnd,privateChat ? SentPrivate : Sent,DisplayLine(name,decoded.textUtf8));
                         SetWindowTextA(edit,"");
                     }
                     SetFocus(edit);
@@ -303,7 +443,7 @@ LRESULT CALLBACK ChatWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                 case 201: SendMessageA(edit,WM_CUT,0,0); return 0;
                 case 202: SendMessageA(GetFocus()==transcript ? transcript : edit,WM_COPY,0,0); return 0;
                 case 203: SendMessageA(edit,WM_PASTE,0,0); return 0;
-                case 204: SetWindowTextA(transcript,""); return 0;
+                case 204: g_history.clear(); SetWindowTextA(transcript,""); return 0;
                 case 401: {
                     bool show = !IsWindowVisible(status);
                     ShowWindow(status,show ? SW_SHOW : SW_HIDE);
@@ -311,13 +451,20 @@ LRESULT CALLBACK ChatWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                     ChatLayout(hwnd);
                     return 0;
                 }
-                case IDM_CHAT_OPTIONS:
-                    DialogBoxParamA(g_hInst,MAKEINTRESOURCEA(IDD_CHAT_OPTIONS),hwnd,ChatDialog,0);
+                case IDM_CHAT_OPTIONS: {
+                    OptionsDraft draft;
+                    DialogBoxParamA(g_hInst,MAKEINTRESOURCEA(IDD_CHAT_OPTIONS),hwnd,ChatDialog,
+                                    reinterpret_cast<LPARAM>(&draft));
                     return 0;
+                }
                 case 501:
                     DialogBoxParamA(g_hInst,MAKEINTRESOURCEA(IDD_CHAT_ABOUT),hwnd,ChatDialog,0);
                     return 0;
             }
+            break;
+        case WM_NCDESTROY:
+            if (g_richEdit) { FreeLibrary(g_richEdit); g_richEdit = nullptr; }
+            g_history.clear();
             break;
         case WM_DESTROY:
             if (g_strip) { DeleteObject(g_strip); g_strip = nullptr; }

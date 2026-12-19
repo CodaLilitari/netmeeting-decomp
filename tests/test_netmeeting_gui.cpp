@@ -9,10 +9,12 @@ namespace {
 struct Query {
     const char *className;
     HWND result{};
+    HWND owner{};
 };
 
 BOOL CALLBACK MatchWindow(HWND hwnd, LPARAM data) {
     auto &query = *reinterpret_cast<Query *>(data);
+    if (query.owner && GetWindow(hwnd,GW_OWNER)!=query.owner) return TRUE;
     char cls[64]{};
     GetClassNameA(hwnd,cls,sizeof(cls));
     if (lstrcmpA(cls,query.className)) return TRUE;
@@ -20,8 +22,8 @@ BOOL CALLBACK MatchWindow(HWND hwnd, LPARAM data) {
     return FALSE;
 }
 
-HWND WaitFor(DWORD thread, const char *name) {
-    Query q{name};
+HWND WaitFor(DWORD thread, const char *name, HWND owner=nullptr) {
+    Query q{name,nullptr,owner};
     for (int i=0; i<100; ++i) {
         EnumThreadWindows(thread,MatchWindow,reinterpret_cast<LPARAM>(&q));
         if (q.result && IsWindowVisible(q.result)) return q.result;
@@ -105,6 +107,19 @@ bool Verify(DWORD thread, bool artwork) {
     PostMessageA(chat,WM_COMMAND,502,0);
     HWND options = WaitFor(thread,"#32770");
     CHECK(options && Text(options)=="Options");
+    for (int id : {1021,1022,1023,1024}) CHECK(!Text(GetDlgItem(options,id)).empty());
+    char historyClass[64]{};
+    GetClassNameA(GetDlgItem(chat,301),historyClass,sizeof(historyClass));
+    bool rich = !lstrcmpiA(historyClass,"RichEdit20A");
+    for (int id : {1016,1017,1018,1019}) {
+        HWND button = GetDlgItem(options,id);
+        CHECK(button && !!IsWindowEnabled(button)==rich);
+        if (!rich) continue;
+        PostMessageA(button,BM_CLICK,0,0);
+        HWND picker = WaitFor(thread,"#32770",options);
+        CHECK(picker && GetDlgItem(picker,0x472)); // cmb3 (font size)
+        SendMessageA(picker,WM_COMMAND,IDCANCEL,0);
+    }
     CHECK(IsDlgButtonChecked(options,402) && IsDlgButtonChecked(options,408));
     SendMessageA(GetDlgItem(options,402),BM_CLICK,0,0);
     SendMessageA(GetDlgItem(options,406),BM_CLICK,0,0);

@@ -65,3 +65,9 @@ Optional bitmap sources are `conf.exe` 202 (splash), `nmchat.dll` 270 (send) and
   - `nmwb.dll` (`0x6A900000`): `@1 CreateAppletLoaderInterface` (`0x6A91E7F4`); retail menu resources confirm `&File`, `&Edit`, `&View`, `&Tools`, `&Selector`, `&Pen`, `&Highlighter`, `&Line`, `&Filled Rectangle`, `&Unfilled Ellipse`, `&Text`
   - `nmft.dll` (`0x6A700000`): `@1 CreateAppletLoaderInterface` (`0x6A708DFA`), `@2 FT_CreateInterface` (`0x6A701EFE`)
   - `nmoldwb.dll` (`0x6A800000`): `@1 InitWB` (`0x6A80C5C2`), `@2 RunWB` (`0x6A80C68F`), `@3 TermWB` (`0x6A80C643`)
+
+### Chat and Whiteboard controls in English 4.4.3399.0
+
+- In `nmchat.dll`, menu 115 is at VA `0x6AA10760`, About Chat dialog 103 at `0x6AA10A00` and Options dialog 108 at `0x6AA10BC8`. The received, received private, sent and sent private buttons are 1017, 1019, 1016 and 1018 respectively. Their readouts are 1021 through 1024.
+- The instruction at `0x6AA05E89` sets flags `0x10141` for `ChooseFontA` at `0x6AA05EA0` via thunk `0x6AA0894C`. These flags request screen fonts, an initial LOGFONT, effects and an existing face. The class name `RichEdit20A` occurs at file offset `0x948`. See also `conf_chat_font_option.htm` in `nmchat.chm`.
+- `nmwhiteb.chm` describes the highlighter color box in `conf_wb_highlight.htm` and width and color in `conf_wb_line.htm`. The four width names in `nmwb.dll` and the description of their use for both pen and highlighter support the shared controls. The exact stroke widths, separate remembered settings and GDI `R2_MASKPEN` compositing are reconstruction choices.
