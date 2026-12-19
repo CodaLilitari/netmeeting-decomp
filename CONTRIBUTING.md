@@ -1,5 +1,9 @@
 # Contributing to `netmeeting-decomp`
 
+## Standing GUI parity requirement
+
+Every desktop change must move the client toward the documented appearance and behavior of its exact original release. Follow the [GUI acceptance criteria](AGENTS.md) for layout, input, artwork and runtime evidence. Keep original media optional and local. Users must be able to choose their own files in a first-run window, use built-in artwork and change that choice later without a script.
+
 ## Clean-Room & Asset Policy
 1. **Never commit original Microsoft binaries, installers, `.chm`/`.hlp` files, `.wav` sounds, bitmaps/icons, or embedded cryptographic keys/certificates** (e.g., `nmmkcert.dll`'s original `#101 PVK` / `#102 CER` resources).
 2. Keep local reference installers strictly inside `reference/` (covered by `.gitignore`) and validate them with `python3 tools/verify_reference.py`.
